@@ -157,4 +157,30 @@ Filters sit in the sidebar and apply to the whole screen.
 
 ## Acceptance criteria
 
+Values come from read-only queries on 2026-11-30. Rates are rounded to one
+decimal place, correlations to two. "All games" is the default Game type and
+"all seasons" the default Seasons selection.
+
+- **AC-1** (question 1): Given all games, when screen 1 loads, then the favorite cover rate reads 52.0% for 2023 (271 games), 52.7% for 2024 (281), 48.6% for 2025 (284) and 51.5% for 2026 (through week 9) (130).
+- **AC-2** (question 1): Given Regular season only, when screen 1 loads, then the favorite cover rate reads 53.1% for 2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and 51.5% for 2026 (through week 9) (130).
+- **AC-3** (question 1): Given all games in 2023, when the favorite cover rate is computed, then it rests on 271 games: the 285 games of the season less its 14 pushes.
+- **AC-4** (question 2): Given all games, when screen 1 loads, then the average miss reads 9.98 points for 2023, 9.70 for 2024, 9.67 for 2025 and 9.49 for 2026 (through week 9).
+- **AC-5** (question 3): Given all games, when screen 1 loads, then each season's luck range is 50% ± 1.96 × √(0.25 / n): ±5.9 points for 2023 (271 games) and ±8.6 points for 2026 (130 games), and the 2026 band is wider than every full season's.
+- **AC-6** (question 3): Given all games, when screen 1 loads, then every season's favorite cover rate lies inside its luck range.
+- **AC-7** (question 4): Given all games and all seasons, when screen 2 loads, then the cover rates read: home team 49.7% (939 games); team on shorter rest 47.4% (365); underdog in division games 52.1% (330) next to underdog in non-division games 47.2% (636); home team indoors 47.2% (303) next to home team outdoors 50.9% (636).
+- **AC-8** (question 4): Given all games and only 2023 selected under Seasons, when screen 2 loads, then the home team's cover rate reads 49.8%.
+- **AC-9** (question 5): Given all games, when screen 2 loads, then no situation's side covers on the same side of 50% in all three of 2023, 2024 and 2025 (for example, the team on shorter rest reads 48.0%, 56.0%, 45.5%).
+- **AC-10** (question 6): Given all games and all seasons, when screen 2 loads, then the situation furthest from 50% is the underdog in non-division games at 47.2% over 636 games, inside its luck range of ±3.9 points, and no situation lies outside its luck range.
+- **AC-11** (question 7): Given all games and all seasons, when screen 3 loads, then the five teams that covered most often are DET 60.7% (61 games), JAX 60.0% (60), LA 60.0% (65), PIT 59.0% (61) and CHI 58.9% (56), and the five least often are TEN 35.1% (57), ATL 38.3% (60), NYJ 39.7% (58), NO 43.1% (58) and CAR 44.8% (58).
+- **AC-12** (question 7): Given Regular season only and all seasons, when screen 3 loads, then the team that covered most often is PIT at 62.1% (58 games).
+- **AC-13** (question 8): Given all games, when screen 3 loads, then DET's cover rate reads 70.0% for 2023 (20 games), 70.6% for 2024 (17), 47.1% for 2025 (17) and 42.9% for 2026 (through week 9) (7).
+- **AC-14** (question 8): Given only 2026 selected under Seasons, when screen 3 loads, then the season-by-season table still shows all four seasons.
+- **AC-15** (question 9): Given all games, when screen 3 loads, then the year-to-year carry-over of team cover rate reads 0.10 for 2023 to 2024, −0.08 for 2024 to 2025 and −0.01 for 2025 to 2026, and the 2025 to 2026 pair is marked as a small sample.
+- **AC-16** (question 9): Given all games, when screen 3 loads, then of the eight teams that covered most often in a season, the number above 50% the next season reads 5 of 8 (2023 to 2024), 3 of 8 (2024 to 2025) and 4 of 8 (2025 to 2026).
+- **AC-17** (question 10): Given all games, when screen 4 loads, then the correlation between team cover rate and net EPA per play reads 0.52 over 128 team-seasons.
+- **AC-18** (question 11): Given all games, when screen 4 loads, then the correlation between team cover rate and turnover margin per game reads 0.45, and with close-game win rate reads 0.49, over 128 team-seasons.
+- **AC-19** (question 12): Given all games, when screen 4 loads, then year-to-year carry-over reads, for 2023 to 2024, 2024 to 2025 and 2025 to 2026: net EPA per play 0.32, 0.35, 0.34; turnover margin per game 0.13, 0.30, −0.16; close-game win rate 0.39, −0.07, 0.07.
+- **AC-20** (question 1): Given any screen, when it shows a 2026 figure, then its label reads "2026 (through week 9)".
+- **AC-21** (question 1): Given the app opens, when the cover page loads, then it shows the database name `endzone` and the stakeholder brief word for word, with no filters.
+
 ## Out of scope
