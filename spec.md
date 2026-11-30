@@ -136,6 +136,25 @@ cross the calendar year (issue 3), and the four extra team abbreviations
 
 ## Screens and interactions
 
+A cover page and four screens, one per brief question, in the brief's order.
+Filters sit in the sidebar and apply to the whole screen.
+
+| Screen | Answers | Filters (default first) |
+|---|---|---|
+| **Cover** | None: the database's name and the stakeholder brief, word for word | None |
+| **1. How accurate is the market?** | Q1, Q2, Q3 | Game type: All games / Regular season only |
+| **2. Where does the market get it wrong?** | Q4, Q5, Q6 | Game type: All games / Regular season only. Seasons: multi-select of 2023, 2024, 2025, 2026 (through week 9), all selected |
+| **3. Which teams beat the market?** | Q7, Q8, Q9 | Game type: All games / Regular season only. Seasons: multi-select, all selected |
+| **4. What explains it on the field?** | Q10, Q11, Q12 | Game type: All games / Regular season only |
+
+- **Game type** narrows every figure on the screen. "Regular season only"
+  keeps `game_type = 'REG'`.
+- **Seasons** narrows the all-season figures (Q4, Q6, Q7). The figures that
+  compare seasons with one another (Q5, Q8, Q9) always show every season,
+  since dropping one would break the comparison.
+- Every 2026 label reads "2026 (through week 9)", and every all-season
+  figure states how many games it rests on.
+
 ## Acceptance criteria
 
 ## Out of scope
