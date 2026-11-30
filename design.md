@@ -109,6 +109,7 @@ carries over most steadily.
 [128 team-seasons    ] [vs efficiency: -0.07] [vs efficiency: -0.03]
 
 A. Teams with better per-play efficiency covered more often (0.52)  (Q10 - scatter)
+   Caption explains the scale: 0 = no link, 1 = perfect link
 B. Turnovers (0.45) and close wins (0.49) track covering too        (Q11 - two scatters)
 C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table)
 ```

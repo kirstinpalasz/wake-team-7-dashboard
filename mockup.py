@@ -228,7 +228,8 @@ def on_field() -> None:
     charts.headline(
         "Teams with better per-play efficiency covered more often (0.52)",
         "Net EPA per play (expected points added per pass or run, offense minus defense) "
-        "against cover rate. One dot per team-season.",
+        "against cover rate. One dot per team-season. The link numbers show how closely two "
+        "measures move together: 0 = no link, 1 = perfect link.",
     )
     charts.show(charts.scatter(
         cloud(0.52, 0.0, 0.09), "x", "cover", "Net EPA per play", "Cover rate",
