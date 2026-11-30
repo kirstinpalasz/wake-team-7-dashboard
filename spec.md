@@ -38,6 +38,12 @@ has that changed from season to season?**
    of games, so the 136-game 2026 season shows a wider band than a full
    season.
 
+13. Over the same stretch of each season, weeks 1 to 9, in what share of
+    games did the favorite cover, season by season? This sets 2026 next to
+    the first nine weeks of 2023, 2024 and 2025, so the half-season is
+    compared like with like. (Added after review; numbered 13 so the other
+    numbers stay as they are.)
+
 **Brief question 2: Are there game situations where the market is
 consistently wrong?**
 
@@ -52,7 +58,10 @@ consistently wrong?**
 5. Does each situation lean the same way in every full season (2023, 2024,
    2025)?
 6. Which situation sits furthest from 50% over all seasons combined, and is
-   that gap outside its luck range?
+   that gap outside its luck range? Picking the most extreme of six rates
+   and then checking it against a 95% band is a lenient test, so the screen
+   says so: if even the most extreme situation stays inside its luck range,
+   no situation shows a pattern beyond chance.
 
 **Brief question 3: Which teams have beaten the market most often, which
 have disappointed most, and are they the same from year to year?**
@@ -98,7 +107,8 @@ per snap, or luck such as turnovers and close finishes?**
   Every 2026 label reads "2026 (through week 9)".
 - **Luck range** for a cover rate over *n* games: 50% ± 1.96 × √(0.25 / *n*),
   the band a perfectly accurate market would produce 95% of the time. About
-  ±5.8 points for a full season and ±8.6 points for 2026.
+  ±5.8 to ±6.1 points for a full season (the game count differs by season
+  and game type) and ±8.6 points for 2026.
 - **Real plays** are rows of `play` with `play_type` in ('pass', 'run') and
   a non-missing `epa`. Penalties, timeouts, kicks, kneels, spikes and
   markers are left out (database issue 1).
@@ -106,6 +116,7 @@ per snap, or luck such as turnovers and close finishes?**
 | Metric | Formula | Granularity | Filters | Source |
 |---|---|---|---|---|
 | Favorite cover rate (Q1, Q3) | Games where the favorite covered ÷ games. Home is favorite when `spread_line > 0` and covers when `result > spread_line`; away is favorite when `spread_line < 0` and covers when `result < spread_line` | One row per season, and one for all seasons | Pushes excluded | `game.season`, `spread_line`, `result` |
+| First-nine-weeks favorite cover rate (Q13) | Favorite cover rate, as above, over games with `week` ≤ 9 | One row per season | Pushes excluded; weeks 1 to 9 only (all regular season, so Game type does not change it) | `game.season`, `week`, `spread_line`, `result` |
 | Average miss (Q2) | Mean of \|`result` − `spread_line`\| in points | One row per season | All games with a result | `game.season`, `spread_line`, `result` |
 | Luck range (Q3, Q6) | 50% ± 1.96 × √(0.25 / *n*), *n* = games in the rate | One row per rate shown | Same games as the rate | Derived from the game count |
 | Team covers | For the home team, covered when `result > spread_line`; for the away team, covered when `result < spread_line` | One row per team per game (two per game) | Pushes excluded | `game.home_team`, `away_team`, `spread_line`, `result` |
@@ -142,7 +153,7 @@ Filters sit in the sidebar and apply to the whole screen.
 | Screen | Answers | Filters (default first) |
 |---|---|---|
 | **Cover** | None: the database's name and the stakeholder brief, word for word | None |
-| **1. How accurate is the market?** | Q1, Q2, Q3 | Game type: All games / Regular season only |
+| **1. How accurate is the market?** | Q1, Q2, Q3, Q13 | Game type: All games / Regular season only |
 | **2. Where does the market get it wrong?** | Q4, Q5, Q6 | Game type: All games / Regular season only. Seasons: multi-select of 2023, 2024, 2025, 2026 (through week 9), all selected |
 | **3. Which teams beat the market?** | Q7, Q8, Q9 | Game type: All games / Regular season only. Seasons: multi-select, all selected |
 | **4. What explains it on the field?** | Q10, Q11, Q12 | Game type: All games / Regular season only |
@@ -165,12 +176,12 @@ decimal place, correlations to two. "All games" is the default Game type and
 - **AC-2** (question 1): Given Regular season only, when screen 1 loads, then the favorite cover rate reads 53.1% for 2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and 51.5% for 2026 (through week 9) (130).
 - **AC-3** (question 1): Given all games in 2023, when the favorite cover rate is computed, then it rests on 271 games: the 285 games of the season less its 14 pushes.
 - **AC-4** (question 2): Given all games, when screen 1 loads, then the average miss reads 9.98 points for 2023, 9.70 for 2024, 9.67 for 2025 and 9.49 for 2026 (through week 9).
-- **AC-5** (question 3): Given all games, when screen 1 loads, then each season's luck range is 50% ± 1.96 × √(0.25 / n): ±5.9 points for 2023 (271 games) and ±8.6 points for 2026 (130 games), and the 2026 band is wider than every full season's.
+- **AC-5** (question 3): Given all games, when screen 1 loads, then each season's luck range is 50% ± 1.96 × √(0.25 / n): ±6.0 points for 2023 (271 games) and ±8.6 points for 2026 (130 games), and the 2026 band is wider than every full season's.
 - **AC-6** (question 3): Given all games, when screen 1 loads, then every season's favorite cover rate lies inside its luck range.
 - **AC-7** (question 4): Given all games and all seasons, when screen 2 loads, then the cover rates read: home team 49.7% (939 games); team on shorter rest 47.4% (365); underdog in division games 52.1% (330) next to underdog in non-division games 47.2% (636); home team indoors 47.2% (303) next to home team outdoors 50.9% (636).
 - **AC-8** (question 4): Given all games and only 2023 selected under Seasons, when screen 2 loads, then the home team's cover rate reads 49.8%.
 - **AC-9** (question 5): Given all games, when screen 2 loads, then no situation's side covers on the same side of 50% in all three of 2023, 2024 and 2025 (for example, the team on shorter rest reads 48.0%, 56.0%, 45.5%).
-- **AC-10** (question 6): Given all games and all seasons, when screen 2 loads, then the situation furthest from 50% is the underdog in non-division games at 47.2% over 636 games, inside its luck range of ±3.9 points, and no situation lies outside its luck range.
+- **AC-10** (question 6): Given all games and all seasons, when screen 2 loads, then no situation lies outside its luck range, and the screen names the two furthest from 50% as tied: the underdog in non-division games (47.17%, 636 games, luck range ±3.9 points) and the home team indoors (47.19%, 303 games, ±5.6 points). "Furthest" compares unrounded rates; two gaps within 0.1 points of each other count as a tie.
 - **AC-11** (question 7): Given all games and all seasons, when screen 3 loads, then the five teams that covered most often are DET 60.7% (61 games), JAX 60.0% (60), LA 60.0% (65), PIT 59.0% (61) and CHI 58.9% (56), and the five least often are TEN 35.1% (57), ATL 38.3% (60), NYJ 39.7% (58), NO 43.1% (58) and CAR 44.8% (58).
 - **AC-12** (question 7): Given Regular season only and all seasons, when screen 3 loads, then the team that covered most often is PIT at 62.1% (58 games).
 - **AC-13** (question 8): Given all games, when screen 3 loads, then DET's cover rate reads 70.0% for 2023 (20 games), 70.6% for 2024 (17), 47.1% for 2025 (17) and 42.9% for 2026 (through week 9) (7).
@@ -182,6 +193,8 @@ decimal place, correlations to two. "All games" is the default Game type and
 - **AC-19** (question 12): Given all games, when screen 4 loads, then year-to-year carry-over reads, for 2023 to 2024, 2024 to 2025 and 2025 to 2026: net EPA per play 0.32, 0.35, 0.34; turnover margin per game 0.13, 0.30, −0.16; close-game win rate 0.39, −0.07, 0.07.
 - **AC-20** (question 1): Given any screen, when it shows a 2026 figure, then its label reads "2026 (through week 9)".
 - **AC-21** (question 1): Given the app opens, when the cover page loads, then it shows the database name `endzone` and the stakeholder brief word for word, with no filters.
+- **AC-22** (question 13): Given any game type, when screen 1 loads, then the weeks 1 to 9 favorite cover rate reads 53.9% for 2023 (128 games), 53.7% for 2024 (136), 54.8% for 2025 (135) and 51.5% for 2026 (through week 9) (130).
+- **AC-23** (question 13): Given any game type, when screen 1 loads, then every season's weeks 1 to 9 rate lies inside its luck range (±8.4 to ±8.7 points).
 
 ## Out of scope
 
