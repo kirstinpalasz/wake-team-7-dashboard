@@ -184,3 +184,19 @@ decimal place, correlations to two. "All games" is the default Game type and
 - **AC-21** (question 1): Given the app opens, when the cover page loads, then it shows the database name `endzone` and the stakeholder brief word for word, with no filters.
 
 ## Out of scope
+
+1. **Predicting future games or recommending bets.** The decision is whether
+   to launch the report, not which side to take this week.
+2. **Totals (over/under) and moneylines.** The brief asks about beating the
+   spread; `total_line` and the moneyline columns stay unused.
+3. **Searching for new situations.** Only the four the brief names: home
+   field, short rest, division rivalry, indoors vs outdoors. Testing many
+   more would surface chance patterns that an expert would rightly dismiss.
+4. **Player-level analysis.** The questions are about teams and games.
+5. **Weather and playing surface.** `temp` and `wind` are missing for 42% of
+   games, and `surface` is often blank (database issue 6).
+6. **Line movement.** The database holds one line per game, not its opening
+   and closing values.
+7. **Typing SQL or uploading data.** Viewers use the filters only.
+8. **The report's business case** (price, market size, cost). The dashboard
+   answers whether a lasting pattern exists; the budget case is Jaxon's.
