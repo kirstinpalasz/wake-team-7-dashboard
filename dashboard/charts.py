@@ -9,7 +9,8 @@ In Make it yours the look is the team's to change: change it here and in
 design.md in the same commit.
 
 Number kinds: "money" ($1,234, or $5.65 under $10), "count" (1,234),
-"percent" (12.3%, from a fraction such as 0.123).
+"percent" (12.3%, from a fraction such as 0.123), "points" (9.49),
+"correlation" (-0.08).
 """
 
 import pandas as pd
@@ -24,11 +25,14 @@ ACCENT = "#1F5FA8"
 NEUTRAL = "#B4BAC1"
 NEGATIVE = "#B23B3B"
 TEXT = "#1F2933"
+BAND = "#E3E6E9"  # the shaded luck range behind a rate
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
-_D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "cents": "$,.2f"}
-_PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "cents": "${:,.2f}"}
+_D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "cents": "$,.2f",
+       "points": ".2f", "correlation": ".2f"}
+_PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "cents": "${:,.2f}",
+       "points": "{:.2f}", "correlation": "{:.2f}"}
 
 
 def _kind(kind: str, largest: float) -> str:
@@ -51,13 +55,19 @@ def headline(takeaway: str, note: str = "") -> None:
         st.caption(note)
 
 
+def takeaway(sentence: str) -> None:
+    """The one sentence a screen opens with: its main answer."""
+    st.header(sentence)
+
+
 def kpi_row(tiles: list[dict]) -> None:
     """A row of headline numbers, each against a comparison.
 
     Each tile is {"label", "value", "kind"} plus, optionally, "delta" (the
     change against the comparison, same kind, written to the same precision
     as the value) and "versus" (what it is compared with, such as "vs last
-    year").
+    year"). "of" writes a count out of a total ("0 of 6"). "neutral" keeps
+    the change gray, for a change that is neither good nor bad.
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = None
@@ -67,7 +77,13 @@ def kpi_row(tiles: list[dict]) -> None:
             delta = sign + _PY[precision].format(abs(float(tile["delta"])))
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
-        column.metric(tile["label"], fmt(tile["value"], tile["kind"]), delta)
+        value = fmt(tile["value"], tile["kind"])
+        if tile.get("of") is not None:
+            value += f" of {fmt(tile['of'], tile['kind'])}"
+        column.metric(
+            tile["label"], value, delta,
+            delta_color="off" if tile.get("neutral") else "normal",
+        )
 
 
 def ranked_bar(
@@ -101,8 +117,13 @@ def ranked_bar(
     return _house(fig, height=max(240, 34 * len(data) + 60))
 
 
-def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> go.Figure:
-    """Change over time: one line in the accent color, the latest value labeled."""
+def trend_line(
+    df: pd.DataFrame, date: str, value: str, kind: str = "money", from_zero: bool = False
+) -> go.Figure:
+    """Change over time: one line in the accent color, the latest value labeled.
+
+    from_zero starts the scale at zero, so a small change does not look steep.
+    """
     data = df.sort_values(date)
     d3 = _D3[_kind(kind, data[value].abs().max())]
     fig = px.line(data, x=date, y=value)
@@ -116,8 +137,70 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
         showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
     )
     fig.update_xaxes(title=None, showgrid=False)
+    if pd.api.types.is_string_dtype(data[date]):
+        # Names such as "2023" and "2026 (through week 9)": without this the
+        # axis reads them as numbers and drops the ones that are not.
+        fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
+    if from_zero:
+        fig.update_yaxes(rangemode="tozero")
     return _house(fig, height=320)
+
+
+def dot_range(
+    df: pd.DataFrame,
+    label: str,
+    rate: str,
+    games: str,
+    highlight: list[str] | None = None,
+) -> go.Figure:
+    """Rates against chance: a dot per item over its shaded luck range.
+
+    The luck range is 50% +/- 1.96 x sqrt(0.25 / games). Rows keep the order
+    they arrive in, first at the top. Highlighted items get the accent color.
+    """
+    focus = highlight or []
+    luck = 1.96 * (0.25 / df[games]) ** 0.5
+    fig = go.Figure()
+    fig.add_bar(
+        y=df[label], x=2 * luck, base=0.5 - luck, orientation="h", width=0.5,
+        marker_color=BAND, customdata=list(zip(0.5 - luck, 0.5 + luck, df[games])),
+        hovertemplate="Luck range %{customdata[0]:.1%} to %{customdata[1]:.1%}"
+        " (%{customdata[2]:,} games)<extra></extra>",
+    )
+    fig.add_scatter(
+        y=df[label], x=df[rate], mode="markers+text",
+        marker={"size": 14, "color": [ACCENT if i in focus else TEXT for i in df[label]]},
+        text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
+        cliponaxis=False, hovertemplate="%{y}: %{x:.1%}<extra></extra>",
+    )
+    fig.add_vline(x=0.5, line={"color": TEXT, "width": 1, "dash": "dash"})
+    reach = max(float(luck.max()), float((df[rate] - 0.5).abs().max())) + 0.02
+    fig.update_xaxes(range=[0.5 - reach, 0.5 + reach], tickformat=".0%", showgrid=False, title=None)
+    # type="category" keeps a label such as "2023" from being read as a number.
+    fig.update_yaxes(
+        type="category", categoryorder="array",
+        categoryarray=list(df[label])[::-1], title=None,
+    )
+    return _house(fig, height=max(240, 62 * len(df) + 60))
+
+
+def scatter(
+    df: pd.DataFrame,
+    x: str,
+    y: str,
+    x_title: str,
+    y_title: str,
+    x_kind: str = "points",
+    y_kind: str = "percent",
+    name: str | None = None,
+) -> go.Figure:
+    """Two measures against each other: one accent dot per row."""
+    fig = px.scatter(df, x=x, y=y, hover_name=name)
+    fig.update_traces(marker={"color": ACCENT, "size": 8, "opacity": 0.65})
+    fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False)
+    fig.update_yaxes(title=y_title, tickformat=_D3[y_kind], gridcolor="#ECEEF1")
+    return _house(fig, height=380)
 
 
 def show(fig: go.Figure) -> None:

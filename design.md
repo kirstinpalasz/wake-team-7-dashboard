@@ -12,8 +12,107 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 ## Screens
 
-<One text wireframe per screen, with the framed question each section
-answers and the chart chosen for it. Drawn with `/dashkit:design`.>
+### Charts and headline numbers
+
+| Screen | Question | Chart | Why |
+|---|---|---|---|
+| 1 | Q1 and Q3: favorite cover rate by season, with its luck range | Dot and luck range, one row per season, with a 50% line | Shows at a glance whether any season is beyond chance |
+| 1 | Q13: favorite cover rate, weeks 1 to 9 | Dot and luck range | Compares 2026 like with like |
+| 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
+| 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
+| 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
+| 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
+| 3 | Q8: every team in every season | Table | 32 teams to look up |
+| 3 | Q9: does it last? | Table, one row per pair of seasons | Three rows of exact values |
+| 4 | Q10: cover rate against net EPA per play | Scatter plot, one dot per team-season | Two measures against each other |
+| 4 | Q11: cover rate against turnover margin and close-game win rate | Two scatter plots side by side | Directly comparable with Q10 |
+| 4 | Q12: which carries over more? | Table, three measures by three pairs of seasons, small sample marked | Exact values |
+
+| Screen | Headline number tiles (comparison) |
+|---|---|
+| 1. How accurate is the market? | All-season favorite cover rate (vs 50%); 2026 rate (vs 2025 weeks 1 to 9); 2026 average miss (vs 2025); seasons outside their luck range (of 4) |
+| 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
+| 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
+| 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
+
+The cover page has no charts or tiles.
+
+### Drawings
+
+Numbers are illustrative, at the default filters. Headlines are computed from
+the data, so their wording changes with the filters.
+
+#### Cover
+
+```
+Database: endzone
+[Stakeholder brief, word for word]
+No filters, tiles or charts
+```
+
+#### 1. How accurate is the market?
+
+```
+SIDEBAR: Game type (All games)
+
+TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains.
+
+[All seasons 51.1%] [2026 (through week 9) 51.5%] [2026 avg miss 9.49] [Outside luck range]
+[vs 50%: +1.1     ] [vs 2025 wks 1-9: -3.3      ] [vs 2025: -0.18    ] [0 of 4            ]
+
+A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
+B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)
+C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line from zero)
+```
+
+#### 2. Where does the market get it wrong?
+
+```
+SIDEBAR: Game type (All games), Seasons (all)
+
+TAKEAWAY: No game situation shows a pattern beyond chance.
+
+[Home team 49.7%] [Furthest: 47.2% ] [Outside luck range] [Same lean all 3 seasons]
+[vs 50%: -0.3   ] [vs 50%: -2.8    ] [0 of 6            ] [0 of 6                 ]
+
+A. Furthest from 50%: non-division underdogs and indoor home      (Q4, Q6 - dot and luck range)
+   teams, tied at 47.2%, both within luck
+   Note: picking the most extreme of six rates is a lenient test
+B. No situation leans the same way in all three full seasons      (Q5 - table)
+```
+
+#### 3. Which teams beat the market?
+
+```
+SIDEBAR: Game type (All games), Seasons (all)
+
+TAKEAWAY: Beating the line one season has said almost nothing about the next.
+
+[Best: DET 60.7%] [Worst: TEN 35.1%] [Carry-over 2025-26: -0.01] [Top 8 still >50%: 4 of 8]
+[vs 50%: +10.7  ] [vs 50%: -14.9   ] [vs 2024-25: +0.07       ] [vs 2024-25: +1         ]
+
+A. DET covered most (60.7%), TEN least (35.1%)         (Q7 - two ranked bars, side by side)
+B. Carry-over stayed near zero: 0.10, -0.08, -0.01     (Q9 - table, 2025-26 "small sample")
+C. Team by team: DET fell from 70.0% in 2023 (20 games) (Q8 - table, all four seasons)
+   to 42.9% in 2026 (through week 9) (7 games)
+```
+
+#### 4. What explains it on the field?
+
+```
+SIDEBAR: Game type (All games)
+
+TAKEAWAY: Covering goes with better play and with luck, but per-play efficiency
+carries over most steadily.
+
+[Efficiency link 0.52] [Turnover link 0.45  ] [Close-game link 0.49]
+[128 team-seasons    ] [vs efficiency: -0.07] [vs efficiency: -0.03]
+
+A. Teams with better per-play efficiency covered more often (0.52)  (Q10 - scatter)
+   Caption explains the scale: 0 = no link, 1 = perfect link
+B. Turnovers (0.45) and close wins (0.49) track covering too        (Q11 - two scatters)
+C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table)
+```
 
 ---
 
@@ -37,7 +136,7 @@ change, with this file updated in the same commit.
 - Then one section per framed question, in the order the stakeholder's
   decision needs them.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults
-  show the most recent complete period.
+  are the ones `spec.md` sets: all games and all seasons.
 - The cover page, where the app opens, is the exception to the rules above:
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
@@ -51,6 +150,8 @@ change, with this file updated in the same commit.
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
+| A rate against what chance alone would produce | A dot per item over its shaded luck range, with a 50% line | `charts.dot_range` |
+| Two measures against each other | A scatter plot, the correlation stated in the headline | `charts.scatter` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
@@ -68,7 +169,8 @@ the chart with the team before building it, and add a row here.
 ### Numbers
 
 - Money in whole dollars ($1,234), with cents under $10 ($5.65); counts
-  with separators (1,234); percentages to one decimal (12.3%).
+  with separators (1,234); percentages to one decimal (12.3%); points and
+  correlations to two (9.49, -0.08).
 - Bars start at zero.
 
 ### Color
