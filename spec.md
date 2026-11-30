@@ -66,6 +66,19 @@ have disappointed most, and are they the same from year to year?**
    many stayed above 50% the next season? The 2025 to 2026 pair rests on
    eight or nine games per team and is marked as a small sample.
 
+**Brief question 4: What happens on the field that explains it: better play
+per snap, or luck such as turnovers and close finishes?**
+
+10. For each team and season, do teams with higher cover rates also have
+    higher per-play efficiency (net EPA per play: offense's expected points
+    added per real pass or run play, minus the defense's allowed)?
+11. For each team and season, do teams with higher cover rates also have a
+    higher turnover margin per game (takeaways minus giveaways, counting
+    interceptions and lost fumbles) or a higher win rate in close games
+    (decided by eight points or fewer)?
+12. From one season to the next, which carries over more: a team's per-play
+    efficiency, or its turnover margin and close-game win rate?
+
 ## Metric definitions
 
 ## Data sources
