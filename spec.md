@@ -21,6 +21,23 @@ The source of truth for what the dashboard builds. Written from
 
 ## Framed questions
 
+A team **covers** when it beats the betting line: the favorite wins by more
+than the spread, or the underdog loses by less than the spread (or wins).
+If the market were perfectly accurate, favorites would cover in 50% of games.
+
+**Brief question 1: How well does the betting market predict NFL games, and
+has that changed from season to season?**
+
+1. In each season (2023, 2024, 2025, and 2026 through week 9), in what share
+   of games did the favorite cover the spread, and how far is that from 50%?
+2. In each season, by how many points did the actual final margin miss the
+   spread, on average (the size of the market's misses, not their direction)?
+3. Do the seasons' favorite cover rates differ by more than chance alone
+   would explain? Each season's rate is shown with its luck range: the band
+   a perfectly accurate market would still produce over that season's number
+   of games, so the 136-game 2026 season shows a wider band than a full
+   season.
+
 ## Metric definitions
 
 ## Data sources
