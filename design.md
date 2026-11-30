@@ -37,6 +37,81 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 The cover page has no charts or tiles.
 
+### Drawings
+
+Numbers are illustrative, at the default filters. Headlines are computed from
+the data, so their wording changes with the filters.
+
+#### Cover
+
+```
+Database: endzone
+[Stakeholder brief, word for word]
+No filters, tiles or charts
+```
+
+#### 1. How accurate is the market?
+
+```
+SIDEBAR: Game type (All games)
+
+TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains.
+
+[All seasons 51.1%] [2026 (through week 9) 51.5%] [2026 avg miss 9.49] [Outside luck range]
+[vs 50%: +1.1     ] [vs 2025 wks 1-9: -3.3      ] [vs 2025: -0.18    ] [0 of 4            ]
+
+A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
+B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)
+C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line)
+```
+
+#### 2. Where does the market get it wrong?
+
+```
+SIDEBAR: Game type (All games), Seasons (all)
+
+TAKEAWAY: No game situation shows a pattern beyond chance.
+
+[Home team 49.7%] [Furthest: 47.2% ] [Outside luck range] [Same lean all 3 seasons]
+[vs 50%: -0.3   ] [vs 50%: -2.8    ] [0 of 6            ] [0 of 6                 ]
+
+A. Furthest from 50%: non-division underdogs and indoor home      (Q4, Q6 - dot and luck range)
+   teams, tied at 47.2%, both within luck
+   Note: picking the most extreme of six rates is a lenient test
+B. No situation leans the same way in all three full seasons      (Q5 - table)
+```
+
+#### 3. Which teams beat the market?
+
+```
+SIDEBAR: Game type (All games), Seasons (all)
+
+TAKEAWAY: Beating the line one season has said almost nothing about the next.
+
+[Best: DET 60.7%] [Worst: TEN 35.1%] [Carry-over 2025-26: -0.01] [Top 8 still >50%: 4 of 8]
+[vs 50%: +10.7  ] [vs 50%: -14.9   ] [vs 2024-25: +0.07       ] [vs 2024-25: +1         ]
+
+A. DET covered most (60.7%), TEN least (35.1%)         (Q7 - two ranked bars, side by side)
+B. Carry-over stayed near zero: 0.10, -0.08, -0.01     (Q9 - table, 2025-26 "small sample")
+C. Team by team: DET fell from 70.0% to 42.9%          (Q8 - table, all four seasons)
+```
+
+#### 4. What explains it on the field?
+
+```
+SIDEBAR: Game type (All games)
+
+TAKEAWAY: Covering goes with better play and with luck, but per-play efficiency
+carries over most steadily.
+
+[Efficiency link 0.52] [Turnover link 0.45  ] [Close-game link 0.49]
+[128 team-seasons    ] [vs efficiency: -0.07] [vs efficiency: -0.03]
+
+A. Teams with better per-play efficiency covered more often (0.52)  (Q10 - scatter)
+B. Turnovers (0.45) and close wins (0.49) track covering too        (Q11 - two scatters)
+C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table)
+```
+
 ---
 
 ## Make it yours
