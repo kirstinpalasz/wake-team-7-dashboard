@@ -38,6 +38,22 @@ has that changed from season to season?**
    of games, so the 136-game 2026 season shows a wider band than a full
    season.
 
+**Brief question 2: Are there game situations where the market is
+consistently wrong?**
+
+4. For each of four situations, how often does the side it singles out cover
+   the spread, against 50%, and over how many games?
+   - **Home field:** the home team.
+   - **Short rest:** the team with fewer rest days than its opponent.
+   - **Division rivalry:** the underdog in division games, next to the
+     underdog in non-division games.
+   - **Indoors vs outdoors:** the home team in indoor games (dome or closed
+     roof), next to the home team in outdoor games.
+5. Does each situation lean the same way in every full season (2023, 2024,
+   2025)?
+6. Which situation sits furthest from 50% over all seasons combined, and is
+   that gap outside its luck range?
+
 ## Metric definitions
 
 ## Data sources
