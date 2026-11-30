@@ -132,6 +132,10 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
         showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
     )
     fig.update_xaxes(title=None, showgrid=False)
+    if pd.api.types.is_string_dtype(data[date]):
+        # Names such as "2023" and "2026 (through week 9)": without this the
+        # axis reads them as numbers and drops the ones that are not.
+        fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
     return _house(fig, height=320)
 
@@ -166,7 +170,11 @@ def dot_range(
     fig.add_vline(x=0.5, line={"color": TEXT, "width": 1, "dash": "dash"})
     reach = max(float(luck.max()), float((df[rate] - 0.5).abs().max())) + 0.02
     fig.update_xaxes(range=[0.5 - reach, 0.5 + reach], tickformat=".0%", showgrid=False, title=None)
-    fig.update_yaxes(categoryorder="array", categoryarray=list(df[label])[::-1], title=None)
+    # type="category" keeps a label such as "2023" from being read as a number.
+    fig.update_yaxes(
+        type="category", categoryorder="array",
+        categoryarray=list(df[label])[::-1], title=None,
+    )
     return _house(fig, height=max(240, 62 * len(df) + 60))
 
 

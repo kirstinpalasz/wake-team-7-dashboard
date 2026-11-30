@@ -37,7 +37,8 @@ def seasons_filter() -> list[str]:
 def cover() -> None:
     st.title("Beat the Line")
     st.markdown("Database: `endzone`")
-    st.markdown(BRIEF.read_text(encoding="utf-8"))
+    # Two trailing spaces keep the brief's own line breaks (From, To, Subject).
+    st.markdown(BRIEF.read_text(encoding="utf-8").replace("\n", "  \n"))
 
 
 def accuracy() -> None:
@@ -142,7 +143,7 @@ def teams() -> None:
             {"label": "Best: DET cover rate (61 games)", "value": 0.607, "kind": "percent",
              "delta": 0.107, "versus": "vs 50%", "neutral": True},
             {"label": "Worst: TEN cover rate (57 games)", "value": 0.351, "kind": "percent",
-             "delta": -0.149, "versus": "vs 50%"},
+             "delta": -0.149, "versus": "vs 50%", "neutral": True},
             {"label": "Carry-over, 2025 to 2026 (small sample)", "value": -0.01,
              "kind": "correlation", "delta": 0.07, "versus": "vs 2024 to 2025", "neutral": True},
             {"label": "Top eight still above 50%, 2026 (through week 9)", "value": 4, "of": 8,
@@ -191,7 +192,8 @@ def teams() -> None:
     for team in TEAMS:
         row = {"Team": team}
         for season, games in zip(SEASONS, [17, 17, 17, 8]):
-            row[season] = f"{made_up.integers(5, games - 3 if games > 8 else 7) / games:.1%} ({games})"
+            covered = made_up.binomial(games, 0.5)
+            row[season] = f"{covered / games:.1%} ({games})"
         if team == "DET":
             row.update(zip(SEASONS, ["70.0% (20)", "70.6% (17)", "47.1% (17)", "42.9% (7)"]))
         rows.append(row)

@@ -63,3 +63,16 @@ def test_kpi_row_shows_each_tile_with_its_comparison():
     app = AppTest.from_function(page).run()
     assert [m.value for m in app.metric] == ["$2,329", "59"]
     assert app.metric[0].delta == "+$13 vs last year"
+
+
+def test_season_names_all_stay_on_the_axis():
+    seasons = ["2023", "2024", "2025", "2026 (through week 9)"]
+    df = pd.DataFrame({"season": seasons, "rate": [0.52, 0.53, 0.49, 0.51], "games": [271, 281, 284, 130]})
+
+    dots = charts.dot_range(df, "season", "rate", "games")
+    line = charts.trend_line(df, "season", "rate", kind="percent")
+
+    assert dots.layout.yaxis.type == "category"
+    assert list(dots.layout.yaxis.categoryarray) == seasons[::-1]
+    assert line.layout.xaxis.type == "category"
+    assert list(line.data[0].x) == seasons
