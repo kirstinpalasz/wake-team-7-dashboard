@@ -117,8 +117,13 @@ def ranked_bar(
     return _house(fig, height=max(240, 34 * len(data) + 60))
 
 
-def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> go.Figure:
-    """Change over time: one line in the accent color, the latest value labeled."""
+def trend_line(
+    df: pd.DataFrame, date: str, value: str, kind: str = "money", from_zero: bool = False
+) -> go.Figure:
+    """Change over time: one line in the accent color, the latest value labeled.
+
+    from_zero starts the scale at zero, so a small change does not look steep.
+    """
     data = df.sort_values(date)
     d3 = _D3[_kind(kind, data[value].abs().max())]
     fig = px.line(data, x=date, y=value)
@@ -137,6 +142,8 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
         # axis reads them as numbers and drops the ones that are not.
         fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
+    if from_zero:
+        fig.update_yaxes(rangemode="tozero")
     return _house(fig, height=320)
 
 

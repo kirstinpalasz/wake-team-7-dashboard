@@ -18,7 +18,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 |---|---|---|---|
 | 1 | Q1 and Q3: favorite cover rate by season, with its luck range | Dot and luck range, one row per season, with a 50% line | Shows at a glance whether any season is beyond chance |
 | 1 | Q13: favorite cover rate, weeks 1 to 9 | Dot and luck range | Compares 2026 like with like |
-| 1 | Q2: average miss in points | Line | Change over time |
+| 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
 | 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
 | 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
@@ -62,7 +62,7 @@ TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains
 
 A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
 B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)
-C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line)
+C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line from zero)
 ```
 
 #### 2. Where does the market get it wrong?

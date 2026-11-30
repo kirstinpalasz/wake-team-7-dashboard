@@ -76,7 +76,7 @@ def accuracy() -> None:
     )
     charts.show(charts.trend_line(pd.DataFrame({
         "season": SEASONS, "miss": [9.98, 9.70, 9.67, 9.49],
-    }), "season", "miss", kind="points"))
+    }), "season", "miss", kind="points", from_zero=True))
 
 
 def situations() -> None:
