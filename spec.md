@@ -81,7 +81,58 @@ per snap, or luck such as turnovers and close finishes?**
 
 ## Metric definitions
 
+**Rules that apply to every metric**
+
+- **Games:** regular season and playoffs (`game_type` in REG, WC, DIV, CON,
+  SB). 2026 has no playoff games yet; screens say so.
+- **Season** is `game.season` (the year the season starts), never the
+  calendar year of `gameday`, so January and February games stay in their
+  season.
+- **Pushes** (`result = spread_line`, 25 games) count neither as a cover nor
+  as a miss, and are left out of every cover rate. There are no games with a
+  spread of 0.
+- **Weighting of 2026:** by game. Each game counts once, whatever its season.
+  Per-season figures are rates, never totals, so the half-season of 2026
+  does not look half as tall; all-season figures pool the games, so 2026's
+  136 games carry about 14% of the weight rather than a full season's 25%.
+  Every 2026 label reads "2026 (through week 9)".
+- **Luck range** for a cover rate over *n* games: 50% ± 1.96 × √(0.25 / *n*),
+  the band a perfectly accurate market would produce 95% of the time. About
+  ±5.8 points for a full season and ±8.6 points for 2026.
+- **Real plays** are rows of `play` with `play_type` in ('pass', 'run') and
+  a non-missing `epa`. Penalties, timeouts, kicks, kneels, spikes and
+  markers are left out (database issue 1).
+
+| Metric | Formula | Granularity | Filters | Source |
+|---|---|---|---|---|
+| Favorite cover rate (Q1, Q3) | Games where the favorite covered ÷ games. Home is favorite when `spread_line > 0` and covers when `result > spread_line`; away is favorite when `spread_line < 0` and covers when `result < spread_line` | One row per season, and one for all seasons | Pushes excluded | `game.season`, `spread_line`, `result` |
+| Average miss (Q2) | Mean of \|`result` − `spread_line`\| in points | One row per season | All games with a result | `game.season`, `spread_line`, `result` |
+| Luck range (Q3, Q6) | 50% ± 1.96 × √(0.25 / *n*), *n* = games in the rate | One row per rate shown | Same games as the rate | Derived from the game count |
+| Team covers | For the home team, covered when `result > spread_line`; for the away team, covered when `result < spread_line` | One row per team per game (two per game) | Pushes excluded | `game.home_team`, `away_team`, `spread_line`, `result` |
+| Situation cover rate (Q4, Q5, Q6) | Games where the singled-out side covered ÷ games in the situation. **Home field:** home team, neutral sites left out. **Short rest:** the team with fewer rest days; games with equal rest left out. **Division:** the underdog, in division games and in non-division games. **Indoors vs outdoors:** the home team, indoors (`roof` dome or closed) and outdoors (`roof` outdoors or open), neutral sites left out | One row per situation per season, and one per situation for all seasons | Pushes excluded | `game.location`, `home_rest`, `away_rest`, `div_game`, `roof`, `spread_line`, `result` |
+| Team cover rate (Q7, Q8, Q9) | Team's covered games ÷ team's games | One row per team per season, and one per team for all seasons | Pushes excluded | Team covers |
+| Year-to-year carry-over (Q9, Q12) | Correlation (Pearson, −1 to 1) across the 32 teams between a measure in one season and the same measure the next season | One row per pair of back-to-back seasons per measure | Pairs 2023–24, 2024–25, 2025–26; 2025–26 marked as a small sample | Team cover rate; net EPA per play; turnover margin per game; close-game win rate |
+| Top-eight hold rate (Q9) | Of the eight teams with the highest cover rate in a season, how many had a cover rate above 50% the next season | One row per pair of back-to-back seasons | Ties at eighth place all included | Team cover rate |
+| Net EPA per play (Q10, Q12) | Mean `epa` on the team's real plays on offense (`posteam` = team) minus mean `epa` on its opponents' real plays (`defteam` = team) | One row per team per season | Real plays only | `play.game_id`, `posteam`, `defteam`, `play_type`, `epa`; `game.season` |
+| Turnover margin per game (Q11, Q12) | (Takeaways − giveaways) ÷ games played. Giveaways: sum of `interception` + `fumble_lost` on plays where `posteam` = team; takeaways: the same where `defteam` = team. All play types count | One row per team per season | None beyond the season | `play.posteam`, `defteam`, `interception`, `fumble_lost`; `game.season` |
+| Close-game win rate (Q11, Q12) | Wins ÷ games among the team's games decided by eight points or fewer (\|`result`\| ≤ 8); a tie counts as half a win | One row per team per season | Close games only (540 of 991) | `game.home_team`, `away_team`, `result`, `season` |
+| Cover rate vs on-field measure (Q10, Q11) | Correlation (Pearson) across team-seasons between team cover rate and each of net EPA per play, turnover margin per game and close-game win rate | One row per measure | All team-seasons, 2026 included | Team cover rate and the three measures |
+
 ## Data sources
+
+All tables are in the `endzone` database on the course server. Each column
+below was confirmed by a read-only query on 2026-11-30.
+
+| Table | One row per | Columns used |
+|---|---|---|
+| `game` | Game (991 rows: 285 in each of 2023 to 2025, 136 in 2026) | `game_id`, `season`, `week`, `game_type`, `home_team`, `away_team`, `location`, `roof`, `home_rest`, `away_rest`, `div_game`, `spread_line`, `result` |
+| `play` | Play row within a game (171,750 rows; about 12.7% are not real plays) | `game_id`, `posteam`, `defteam`, `play_type`, `epa`, `interception`, `fumble_lost` |
+| `team` | Team abbreviation (36 rows; LAR, OAK, SD and STL have no games) | `team_abbr`, `team_name` (for labels only) |
+
+Known issues from the database guide that shape these definitions: rows that
+are not plays (issue 1), the nine-week 2026 season (issue 2), seasons that
+cross the calendar year (issue 3), and the four extra team abbreviations
+(issue 4).
 
 ## Screens and interactions
 
