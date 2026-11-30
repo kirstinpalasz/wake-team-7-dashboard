@@ -148,8 +148,8 @@ change, with this file updated in the same commit.
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
-| A rate against what chance alone would produce | A dot per item over its shaded luck range, with a 50% line | Added with the mockup |
-| Two measures against each other | A scatter plot, the correlation stated in the headline | Added with the mockup |
+| A rate against what chance alone would produce | A dot per item over its shaded luck range, with a 50% line | `charts.dot_range` |
+| Two measures against each other | A scatter plot, the correlation stated in the headline | `charts.scatter` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
@@ -167,7 +167,8 @@ the chart with the team before building it, and add a row here.
 ### Numbers
 
 - Money in whole dollars ($1,234), with cents under $10 ($5.65); counts
-  with separators (1,234); percentages to one decimal (12.3%).
+  with separators (1,234); percentages to one decimal (12.3%); points and
+  correlations to two (9.49, -0.08).
 - Bars start at zero.
 
 ### Color
