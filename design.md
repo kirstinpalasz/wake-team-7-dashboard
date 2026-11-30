@@ -93,7 +93,8 @@ TAKEAWAY: Beating the line one season has said almost nothing about the next.
 
 A. DET covered most (60.7%), TEN least (35.1%)         (Q7 - two ranked bars, side by side)
 B. Carry-over stayed near zero: 0.10, -0.08, -0.01     (Q9 - table, 2025-26 "small sample")
-C. Team by team: DET fell from 70.0% to 42.9%          (Q8 - table, all four seasons)
+C. Team by team: DET fell from 70.0% in 2023 (20 games) (Q8 - table, all four seasons)
+   to 42.9% in 2026 (through week 9) (7 games)
 ```
 
 #### 4. What explains it on the field?

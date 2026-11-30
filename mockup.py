@@ -184,7 +184,8 @@ def teams() -> None:
     ])
 
     charts.headline(
-        "Team by team: DET fell from 70.0% to 42.9%",
+        "Team by team: DET fell from 70.0% in 2023 (20 games) to 42.9% "
+        "in 2026 (through week 9) (7 games)",
         "Cover rate for every team in every season, games in brackets. Always shows every season.",
     )
     made_up = np.random.default_rng(7)
