@@ -54,6 +54,18 @@ consistently wrong?**
 6. Which situation sits furthest from 50% over all seasons combined, and is
    that gap outside its luck range?
 
+**Brief question 3: Which teams have beaten the market most often, which
+have disappointed most, and are they the same from year to year?**
+
+7. Over 2023 through 2026 combined, which five teams covered most often and
+   which five least often, and over how many games each?
+8. What was each team's cover rate in each season, side by side?
+9. Between each pair of back-to-back seasons (2023 to 2024, 2024 to 2025,
+   2025 to 2026), does a team's cover rate in one season predict its rate in
+   the next? Of the eight teams that covered most often in a season, how
+   many stayed above 50% the next season? The 2025 to 2026 pair rests on
+   eight or nine games per team and is marked as a small sample.
+
 ## Metric definitions
 
 ## Data sources
