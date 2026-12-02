@@ -13,7 +13,9 @@ import streamlit as st
 from dashboard import charts, db, metrics
 
 RANKED = 5  # teams in each of the best and worst charts
-NEAR_ZERO = 0.2  # a carry-over below this, either way, reads as "near zero"
+# A carry-over below this, either way, reads as "near zero": 0.2 is the
+# usual line below which a correlation counts as a weak link at most.
+NEAR_ZERO = 0.2
 
 
 # Cached for ten minutes: every viewer shares one answer.
@@ -77,7 +79,11 @@ near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
 if near_zero:
     charts.takeaway("Beating the line one season has said almost nothing about the next.")
 else:
-    charts.takeaway("Beating the line one season has carried over to the next in some years.")
+    strongest = lasting.loc[lasting["correlation"].abs().idxmax()]
+    charts.takeaway(
+        "Beating the line one season carried over to the next most from "
+        f"{strongest['pair_label']} ({charts.fmt(strongest['correlation'], 'correlation')})."
+    )
 
 charts.kpi_row([
     {"label": f"Best: {best['team']}", "value": best["cover_rate"], "kind": "percent",
