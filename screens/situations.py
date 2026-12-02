@@ -1,0 +1,118 @@
+"""Screen 2: Where does the market get it wrong?  (design.md, section 2)
+
+Shows the cover rate of the side each of six game situations singles out,
+against the luck range, and whether any situation leans the same way in all
+three full seasons. Numbers come from metrics.situation_cover_rate; this page
+only arranges them.
+"""
+
+import pandas as pd
+import streamlit as st
+
+from dashboard import charts, db, metrics
+
+# How each situation reads in the chart and the table, and in the headline.
+LABEL = {
+    "Home team": "Home team",
+    "Team on shorter rest": "Team on shorter rest",
+    "Underdog in division games": "Underdog, division games",
+    "Underdog in non-division games": "Underdog, non-division games",
+    "Home team indoors": "Home team, indoors",
+    "Home team outdoors": "Home team, outdoors",
+}
+PHRASE = {
+    "Home team": "the home team",
+    "Team on shorter rest": "the team on shorter rest",
+    "Underdog in division games": "division underdogs",
+    "Underdog in non-division games": "non-division underdogs",
+    "Home team indoors": "indoor home teams",
+    "Home team outdoors": "outdoor home teams",
+}
+FULL_SEASONS = [2023, 2024, 2025]
+
+
+# Cached for ten minutes: every viewer shares one answer.
+@st.cache_data(ttl=600)
+def load_situations() -> pd.DataFrame:
+    return metrics.situation_cover_rate(db.get_engine())
+
+
+def lean_table(sit: pd.DataFrame) -> pd.DataFrame:
+    """One row per situation: its cover rate in each full season, and whether
+    all three seasons fall on the same side of 50%."""
+    rows = []
+    for name in LABEL:
+        by_season = sit[(sit["situation"] == name) & sit["season"].isin(FULL_SEASONS)]
+        rates = by_season.set_index("season")["cover_rate"]
+        same = bool((rates > 0.5).all() or (rates < 0.5).all())
+        rows.append({
+            "Situation": LABEL[name],
+            **{str(s): charts.fmt(rates[s], "percent") for s in FULL_SEASONS},
+            "Same side all three seasons?": "Yes" if same else "No",
+        })
+    return pd.DataFrame(rows)
+
+
+sit = load_situations()
+overall = sit[sit["season"].isna()].copy()
+overall["gap"] = (overall["cover_rate"] - 0.5).abs()
+overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
+
+outside = int(((overall["cover_rate"] < overall["luck_low"])
+               | (overall["cover_rate"] > overall["luck_high"])).sum())
+lean = lean_table(sit)
+same_lean = int((lean["Same side all three seasons?"] == "Yes").sum())
+furthest = metrics.furthest_from_even(overall)
+home = overall[overall["situation"] == "Home team"].iloc[0]
+total = len(overall)
+
+if outside == 0 and same_lean == 0:
+    charts.takeaway("No game situation shows a pattern beyond chance.")
+else:
+    charts.takeaway(
+        f"{outside} of {total} situations lie outside their luck range and "
+        f"{same_lean} of {total} lean the same way in all three full seasons."
+    )
+
+charts.kpi_row([
+    {"label": "Home team cover rate", "value": home["cover_rate"], "kind": "percent",
+     "delta": home["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
+    {"label": "Furthest situation from 50%", "value": furthest.iloc[0]["cover_rate"],
+     "kind": "percent", "delta": furthest.iloc[0]["cover_rate"] - 0.5,
+     "versus": "vs 50%", "neutral": True},
+    {"label": "Situations outside their luck range", "value": outside, "of": total,
+     "kind": "count"},
+    {"label": "Same lean in all three full seasons", "value": same_lean, "of": total,
+     "kind": "count"},
+])
+
+# A. Furthest from 50%.
+names = [PHRASE[s] for s in furthest["situation"]]
+rate_text = charts.fmt(furthest.iloc[0]["cover_rate"], "percent")
+inside = ((furthest["cover_rate"] >= furthest["luck_low"])
+          & (furthest["cover_rate"] <= furthest["luck_high"])).all()
+luck_text = ("both within luck" if len(names) > 1 else "within luck") if inside else "beyond luck"
+charts.headline(
+    f"Furthest from 50%: {' and '.join(names)}, "
+    f"{'tied at' if len(names) > 1 else 'at'} {rate_text}, {luck_text}",
+    "Cover rate of the side each situation singles out, all seasons 2023 to 2026 "
+    "(through week 9), pushes left out. Shaded band: luck range. Picking the most "
+    "extreme of six rates is a lenient test: if even that one stays inside its "
+    "range, no situation shows a pattern beyond chance.",
+)
+chart = pd.DataFrame({
+    "situation": [f"{LABEL[s]} ({g:,} games)" for s, g in zip(overall["situation"], overall["games"])],
+    "rate": overall["cover_rate"].to_numpy(),
+    "games": overall["games"].to_numpy(),
+})
+tied = {f"{LABEL[s]} ({g:,} games)" for s, g in zip(furthest["situation"], furthest["games"])}
+charts.show(charts.dot_range(chart, "situation", "rate", "games", highlight=sorted(tied)))
+
+# B. No situation leans the same way.
+charts.headline(
+    "No situation leans the same way in all three full seasons"
+    if same_lean == 0
+    else f"{same_lean} of {total} situations lean the same way in all three full seasons",
+    "Cover rate by full season, 2023 to 2025, pushes left out.",
+)
+st.dataframe(lean, hide_index=True, width="stretch", height="content")

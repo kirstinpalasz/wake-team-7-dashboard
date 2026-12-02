@@ -142,3 +142,81 @@ def team_cover_rate_by_season(
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
     return df[["team", "season", "label", "covers", "games", "cover_rate"]]
+
+
+# The four situations the brief names, as six rates, in the order screen 2
+# shows them. Each row: the situation's name, the games it covers (SQL), and
+# the singled-out side's margin over the spread (positive = covered).
+HOME_MARGIN = "result - spread_line"
+UNDERDOG_MARGIN = "-sign(spread_line) * (result - spread_line)"
+SITUATIONS = [
+    ("Home team", "location = 'Home'", HOME_MARGIN),
+    (
+        "Team on shorter rest",
+        "home_rest <> away_rest",
+        "CASE WHEN home_rest < away_rest THEN result - spread_line ELSE spread_line - result END",
+    ),
+    ("Underdog in division games", "div_game = 1", UNDERDOG_MARGIN),
+    ("Underdog in non-division games", "div_game = 0", UNDERDOG_MARGIN),
+    ("Home team indoors", "location = 'Home' AND roof IN ('dome', 'closed')", HOME_MARGIN),
+    ("Home team outdoors", "location = 'Home' AND roof IN ('outdoors', 'open')", HOME_MARGIN),
+]
+
+
+def situation_cover_rate(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """How often the side each situation singles out covered the spread.
+
+    One row per situation per season, then one per situation for all seasons
+    combined (season is empty, season_label "All seasons"). Pushes are left
+    out. Columns: situation, season, season_label, covers, games, cover_rate
+    (a fraction) and the luck range, 50% +/- 1.96 x sqrt(0.25 / games).
+    The SQL below is built only from the fixed SITUATIONS list; viewer
+    choices arrive as parameters.
+    """
+    sides = "\n        UNION ALL\n".join(
+        f"SELECT {i} AS ord, '{name}' AS situation, season, ({margin}) AS margin"
+        f" FROM game WHERE {where} AND game_type = ANY(:game_types)"
+        " AND result IS NOT NULL AND spread_line IS NOT NULL"
+        for i, (name, where, margin) in enumerate(SITUATIONS)
+    )
+    df = read_sql(
+        engine,
+        f"""
+        WITH sides AS (
+        {sides}
+        )
+        SELECT ord, situation, season,
+               count(*) FILTER (WHERE margin > 0) AS covers,
+               count(*) AS games
+        FROM sides
+        WHERE margin <> 0
+        GROUP BY GROUPING SETS ((ord, situation, season), (ord, situation))
+        ORDER BY season IS NULL, season, ord
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["season"] = df["season"].astype("Int64")
+    df["season_label"] = [
+        "All seasons" if pd.isna(s) else season_label(int(s)) for s in df["season"]
+    ]
+    df["cover_rate"] = df["covers"] / df["games"]
+    half = 1.96 * (0.25 / df["games"]) ** 0.5
+    df["luck_low"] = 0.5 - half
+    df["luck_high"] = 0.5 + half
+    cols = ["situation", "season", "season_label", "covers", "games",
+            "cover_rate", "luck_low", "luck_high"]
+    return df[cols].reset_index(drop=True)
+
+
+def furthest_from_even(df: pd.DataFrame, tie: float = 0.001) -> pd.DataFrame:
+    """The rows whose cover rate sits furthest from 50%.
+
+    Compares unrounded rates; any row within `tie` (0.1 points) of the
+    largest gap counts as tied for furthest. Furthest first.
+    """
+    gap = (df["cover_rate"] - 0.5).abs()
+    return df.loc[gap >= gap.max() - tie].assign(_gap=gap).sort_values(
+        "_gap", ascending=False
+    ).drop(columns="_gap")

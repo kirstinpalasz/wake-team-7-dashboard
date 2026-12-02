@@ -204,3 +204,97 @@ def test_every_team_season_reconciles(engine, teams, teams_by_season):
     pd.testing.assert_frame_equal(
         overall, independent.groupby("team").sum().sort_index(), check_dtype=False
     )
+
+
+# --- Issue #11: situation cover rates --------------------------------------
+
+SITUATIONS = [
+    "Home team",
+    "Team on shorter rest",
+    "Underdog in division games",
+    "Underdog in non-division games",
+    "Home team indoors",
+    "Home team outdoors",
+]
+
+# Independent answers: each situation written as its own query, with the
+# singled-out side's margin over the spread computed directly.
+#   home side margin  =  result - spread_line
+#   away side margin  =  spread_line - result
+#   underdog margin   = -sign(spread_line) * (result - spread_line)
+INDEPENDENT = {
+    "Home team": ("result - spread_line", "location = 'Home'"),
+    "Team on shorter rest": (
+        "CASE WHEN home_rest < away_rest THEN result - spread_line"
+        " ELSE spread_line - result END",
+        "home_rest <> away_rest",
+    ),
+    "Underdog in division games": ("-sign(spread_line) * (result - spread_line)", "div_game = 1"),
+    "Underdog in non-division games": ("-sign(spread_line) * (result - spread_line)", "div_game = 0"),
+    "Home team indoors": ("result - spread_line", "location = 'Home' AND roof IN ('dome', 'closed')"),
+    "Home team outdoors": ("result - spread_line", "location = 'Home' AND roof IN ('outdoors', 'open')"),
+}
+
+
+@pytest.fixture(scope="module")
+def sit(engine):
+    return metrics.situation_cover_rate(engine)
+
+
+def overall(sit):
+    return sit[sit["season"].isna()].set_index("situation")
+
+
+def test_ac7_situation_rates_reconcile(engine, sit):
+    """AC-7: all seasons combined, each situation's rate and games, and each
+    equals an independent SQL answer, overall and season by season."""
+    expected = {
+        "Home team": (0.497, 939),
+        "Team on shorter rest": (0.474, 365),
+        "Underdog in division games": (0.521, 330),
+        "Underdog in non-division games": (0.472, 636),
+        "Home team indoors": (0.472, 303),
+        "Home team outdoors": (0.509, 636),
+    }
+    all_seasons = overall(sit)
+    assert list(all_seasons.index) == SITUATIONS
+    for name, (rate, games) in expected.items():
+        row = all_seasons.loc[name]
+        assert (round(row["cover_rate"], 3), row["games"]) == (rate, games)
+    for _, row in sit.iterrows():
+        margin, where = INDEPENDENT[row["situation"]]
+        season_clause = "" if pd.isna(row["season"]) else f" AND season = {int(row['season'])}"
+        covers = scalar(engine, f"SELECT count(*) FROM game WHERE {where}{season_clause} AND ({margin}) > 0")
+        games = scalar(engine, f"SELECT count(*) FROM game WHERE {where}{season_clause} AND ({margin}) <> 0")
+        assert (row["covers"], row["games"]) == (covers, games), row["situation"]
+
+
+def test_ac9_no_situation_same_lean(sit):
+    """AC-9: no situation covers on the same side of 50% in all of 2023-2025;
+    the team on shorter rest reads 48.0%, 56.0%, 45.5%."""
+    full = sit[sit["season"].isin([2023, 2024, 2025])]
+    for name, rows in full.groupby("situation"):
+        sides = set((rows["cover_rate"] > 0.5).tolist())
+        assert len(rows) == 3 and len(sides) == 2, name
+    rest = full[full["situation"] == "Team on shorter rest"].sort_values("season")
+    assert [round(r, 3) for r in rest["cover_rate"]] == [0.480, 0.560, 0.455]
+
+
+def test_ac10_furthest_situations_tied(sit):
+    """AC-10: no situation lies outside its luck range, and the two furthest
+    from 50% are tied: non-division underdog (47.17%, 636, +/-3.9) and home
+    team indoors (47.19%, 303, +/-5.6)."""
+    all_seasons = overall(sit)
+    inside = (all_seasons["cover_rate"] >= all_seasons["luck_low"]) & (
+        all_seasons["cover_rate"] <= all_seasons["luck_high"]
+    )
+    assert inside.all()
+    furthest = metrics.furthest_from_even(sit[sit["season"].isna()])
+    assert list(furthest["situation"]) == ["Underdog in non-division games", "Home team indoors"]
+    f = furthest.set_index("situation")
+    for name, rate, games, luck in [
+        ("Underdog in non-division games", 0.4717, 636, 3.9),
+        ("Home team indoors", 0.4719, 303, 5.6),
+    ]:
+        assert (round(f.loc[name, "cover_rate"], 4), f.loc[name, "games"]) == (rate, games)
+        assert round((f.loc[name, "luck_high"] - 0.5) * 100, 1) == luck
