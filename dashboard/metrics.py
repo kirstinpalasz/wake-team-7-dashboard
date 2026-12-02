@@ -77,6 +77,23 @@ def favorite_cover_rate(
 
 
 
+# Team covers: one row per team per game, pushes left out. The home team
+# covers when result > spread_line, the away team when result < spread_line.
+TEAM_COVERS_SQL = """
+    WITH team_covers AS (
+        SELECT season, home_team AS team, (result > spread_line)::int AS covered
+        FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL
+          AND result <> spread_line AND game_type = ANY(:game_types)
+        UNION ALL
+        SELECT season, away_team AS team, (result < spread_line)::int AS covered
+        FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL
+          AND result <> spread_line AND game_type = ANY(:game_types)
+    )
+"""
+
+
 def team_cover_rate(
     engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
 ) -> pd.DataFrame:
@@ -85,9 +102,21 @@ def team_cover_rate(
     Team covers: the home team covers when result > spread_line, the away
     team when result < spread_line; one row per team per game, pushes
     (result = spread_line) left out. One row per team: team, covers, games
-    and cover_rate (a fraction), highest cover rate first.
+    and cover_rate (a fraction), highest cover rate first (ties by team).
     """
-    raise NotImplementedError("Issue #12")
+    df = read_sql(
+        engine,
+        TEAM_COVERS_SQL
+        + """
+        SELECT team, sum(covered) AS covers, count(*) AS games
+        FROM team_covers
+        GROUP BY team
+        ORDER BY sum(covered)::float / count(*) DESC, team
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["cover_rate"] = df["covers"] / df["games"]
+    return df[["team", "covers", "games", "cover_rate"]]
 
 
 def team_cover_rate_by_season(
@@ -99,4 +128,17 @@ def team_cover_rate_by_season(
     team per season: team, season, label, covers, games and cover_rate
     (a fraction), ordered by team then season.
     """
-    raise NotImplementedError("Issue #12")
+    df = read_sql(
+        engine,
+        TEAM_COVERS_SQL
+        + """
+        SELECT team, season, sum(covered) AS covers, count(*) AS games
+        FROM team_covers
+        GROUP BY team, season
+        ORDER BY team, season
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["label"] = df["season"].map(season_label)
+    df["cover_rate"] = df["covers"] / df["games"]
+    return df[["team", "season", "label", "covers", "games", "cover_rate"]]
