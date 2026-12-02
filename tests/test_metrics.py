@@ -7,6 +7,7 @@ different way (the reconciliation), so a slip in either query shows up.
 
 import math
 
+import pandas as pd
 import pytest
 
 from dashboard import metrics
@@ -131,10 +132,10 @@ def test_ac11_best_worst_teams_reconcile(engine, teams):
            "PIT": (0.590, 61), "CHI": (0.589, 56)}
     bottom = {"TEN": (0.351, 57), "ATL": (0.383, 60), "NYJ": (0.397, 58),
               "NO": (0.431, 58), "CAR": (0.448, 58)}
-    ranked = teams.sort_values("cover_rate", ascending=False)
-    assert len(ranked) == 32
-    assert set(ranked["team"].head(5)) == set(top)
-    assert set(ranked["team"].tail(5)) == set(bottom)
+    # Rank order as the screen shows it, highest first; JAX before LA on the tie.
+    assert len(teams) == 32
+    assert list(teams["team"].head(5)) == ["DET", "JAX", "LA", "PIT", "CHI"]
+    assert list(teams["team"].tail(5)) == ["CAR", "NO", "NYJ", "ATL", "TEN"]
     by_team = teams.set_index("team")
     for team, (rate, games) in {**top, **bottom}.items():
         row = by_team.loc[team]
@@ -176,4 +177,30 @@ def test_team_seasons_pool_to_all_seasons(teams, teams_by_season):
     assert len(teams_by_season) == 128
     pooled = teams_by_season.groupby("team")[["covers", "games"]].sum()
     merged = teams.set_index("team")[["covers", "games"]]
-    assert pooled.sort_index().equals(merged.sort_index())
+    pd.testing.assert_frame_equal(pooled.sort_index(), merged.sort_index(), check_dtype=False)
+
+
+def test_every_team_season_reconciles(engine, teams, teams_by_season):
+    """All 32 teams and all 128 team-seasons match an independent SQL count
+    that joins each team to the games it played in, rather than splitting
+    each game into a home row and an away row."""
+    independent = metrics.read_sql(
+        engine,
+        """
+        SELECT t.team, g.season,
+               count(*) FILTER (WHERE (g.home_team = t.team AND g.result > g.spread_line)
+                                   OR (g.away_team = t.team AND g.result < g.spread_line)) AS covers,
+               count(*) AS games
+        FROM (SELECT DISTINCT home_team AS team FROM game) t
+        JOIN game g ON t.team IN (g.home_team, g.away_team)
+        WHERE g.result <> g.spread_line
+        GROUP BY t.team, g.season
+        """,
+    ).set_index(["team", "season"]).sort_index()
+    assert len(independent) == 128
+    by_season = teams_by_season.set_index(["team", "season"])[["covers", "games"]].sort_index()
+    pd.testing.assert_frame_equal(by_season, independent, check_dtype=False)
+    overall = teams.set_index("team")[["covers", "games"]].sort_index()
+    pd.testing.assert_frame_equal(
+        overall, independent.groupby("team").sum().sort_index(), check_dtype=False
+    )
