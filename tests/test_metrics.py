@@ -298,3 +298,64 @@ def test_ac10_furthest_situations_tied(sit):
     ]:
         assert (round(f.loc[name, "cover_rate"], 4), f.loc[name, "games"]) == (rate, games)
         assert round((f.loc[name, "luck_high"] - 0.5) * 100, 1) == luck
+
+
+# --- Issue #13: team carry-over and top-eight hold rate --------------------
+
+PAIRS = [(2023, 2024), (2024, 2025), (2025, 2026)]
+
+# Each team's cover rate per season, written independently of the metric:
+# one side's margin over the spread is positive when it covered.
+TEAM_RATES_SQL = """
+    WITH sides AS (
+        SELECT season, home_team AS team, result - spread_line AS margin FROM game
+        UNION ALL
+        SELECT season, away_team, spread_line - result FROM game
+    ), rates AS (
+        SELECT season, team, avg((margin > 0)::int::float) AS rate
+        FROM sides WHERE margin <> 0 GROUP BY season, team
+    )
+"""
+
+
+def test_ac15_cover_carryover_reconciles(engine):
+    """AC-15: carry-over of team cover rate reads 0.10, -0.08, -0.01, equals
+    PostgreSQL's own corr() over the same pairs, and 2025-26 is marked small."""
+    df = metrics.team_cover_carry_over(engine)
+    assert [(r.from_season, r.to_season) for r in df.itertuples()] == PAIRS
+    assert [round(c, 2) for c in df["correlation"]] == [0.10, -0.08, -0.01]
+    assert list(df["teams"]) == [32, 32, 32]
+    assert list(df["small_sample"]) == [False, False, True]
+    assert df.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)"
+    for row in df.itertuples():
+        expected = scalar(
+            engine,
+            TEAM_RATES_SQL
+            + "SELECT corr(a.rate, b.rate) FROM rates a JOIN rates b"
+            " ON a.team = b.team AND a.season = :f AND b.season = :t",
+            {"f": row.from_season, "t": row.to_season},
+        )
+        assert row.correlation == pytest.approx(expected)
+
+
+def test_ac16_top_eight_hold_reconciles(engine):
+    """AC-16: of each season's eight best covering teams (ties at eighth
+    included), 5, 3 and 4 were above 50% the next season, and each count
+    equals an independent SQL answer."""
+    df = metrics.top_eight_hold(engine)
+    assert [(r.from_season, r.to_season) for r in df.itertuples()] == PAIRS
+    assert [(r.held, r.top_teams) for r in df.itertuples()] == [(5, 8), (3, 8), (4, 8)]
+    for row in df.itertuples():
+        top, held = (
+            scalar(
+                engine,
+                TEAM_RATES_SQL
+                + ", ranked AS (SELECT team, rank() OVER (ORDER BY rate DESC) AS rk"
+                " FROM rates WHERE season = :f)"
+                " SELECT " + what + " FROM ranked a LEFT JOIN rates b"
+                " ON b.team = a.team AND b.season = :t WHERE a.rk <= 8",
+                {"f": row.from_season, "t": row.to_season},
+            )
+            for what in ("count(*)", "count(*) FILTER (WHERE b.rate > 0.5)")
+        )
+        assert (row.top_teams, row.held) == (top, held)
