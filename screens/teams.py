@@ -13,6 +13,7 @@ import streamlit as st
 from dashboard import charts, db, metrics
 
 RANKED = 5  # teams in each of the best and worst charts
+NEAR_ZERO = 0.2  # a carry-over below this, either way, reads as "near zero"
 
 
 # Cached for ten minutes: every viewer shares one answer.
@@ -34,28 +35,34 @@ def load_by_season() -> pd.DataFrame:
     return metrics.team_cover_rate_by_season(db.get_engine())
 
 
-def rate_and_games(row) -> str:
-    """A cover rate with its games, as "70.0% (20 games)"."""
-    return f"{charts.fmt(row['cover_rate'], 'percent')} ({row['games']:,} games)"
+def pct(rate: float) -> str:
+    return charts.fmt(rate, "percent")
+
+
+def with_games(text: str, games: int) -> str:
+    """Any label with its game count, as "DET (61 games)"."""
+    return f"{text} ({games:,} games)"
 
 
 def season_table(by_season: pd.DataFrame) -> pd.DataFrame:
-    """One row per team (A to Z), one column per season."""
-    cells = by_season.assign(cell=by_season.apply(rate_and_games, axis=1))
+    """One row per team (A to Z), one column per season, cells "70.0% (20 games)"."""
+    cells = by_season.assign(cell=[
+        with_games(pct(r), g) for r, g in zip(by_season["cover_rate"], by_season["games"])
+    ])
     wide = cells.pivot(index="team", columns="season", values="cell").fillna("")
     wide.columns = [metrics.season_label(s) for s in wide.columns]
     return wide.rename_axis("Team").reset_index()
 
 
-def team_bars(teams: pd.DataFrame, focus: str, top: float):
-    """One ranked bar chart of cover rates, bars labeled "TEAM (n games)".
+def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
+    """One ranked bar chart of cover rates, the `focus` team in the accent color.
     `top` fixes the axis so the best and worst charts share one scale."""
     data = pd.DataFrame({
-        "team": [f"{t} ({g:,} games)" for t, g in zip(teams["team"], teams["games"])],
-        "rate": teams["cover_rate"].to_numpy(),
+        "team": [with_games(t, g) for t, g in zip(ranked["team"], ranked["games"])],
+        "rate": ranked["cover_rate"].to_numpy(),
     })
-    label = data.loc[teams["team"].to_numpy() == focus, "team"].iloc[0]
-    fig = charts.ranked_bar(data, "team", "rate", kind="percent", highlight=label)
+    fig = charts.ranked_bar(data, "team", "rate", kind="percent",
+                            highlight=with_games(focus["team"], focus["games"]))
     fig.update_xaxes(range=[0, top])
     return fig
 
@@ -64,9 +71,9 @@ teams = load_teams()  # highest cover rate first
 best, worst = teams.iloc[0], teams.iloc[-1]
 lasting = load_lasting()  # oldest pair first
 latest, before = lasting.iloc[-1], lasting.iloc[-2]
+by_season = load_by_season()
 
-# "Near zero": no pair's carry-over reaches 0.2 either way.
-near_zero = bool((lasting["correlation"].abs() < 0.2).all())
+near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
 if near_zero:
     charts.takeaway("Beating the line one season has said almost nothing about the next.")
 else:
@@ -88,19 +95,19 @@ charts.kpi_row([
 
 # A. Best and worst teams.
 charts.headline(
-    f"{best['team']} covered most ({charts.fmt(best['cover_rate'], 'percent')}), "
-    f"{worst['team']} least ({charts.fmt(worst['cover_rate'], 'percent')})",
+    f"{best['team']} covered most ({pct(best['cover_rate'])}), "
+    f"{worst['team']} least ({pct(worst['cover_rate'])})",
     "Share of its games each team covered the spread, all seasons 2023 to 2026 "
     "(through week 9), pushes left out. Each label gives the team's games.",
 )
-top = best["cover_rate"] * 1.2
+top = best["cover_rate"] * 1.2  # headroom for the value printed past each bar
 left, right = st.columns(2)
 with left:
     st.markdown(f"**{RANKED} teams that covered most often**")
-    charts.show(team_bars(teams.head(RANKED), best["team"], top))
+    charts.show(team_bars(teams.head(RANKED), best, top))
 with right:
     st.markdown(f"**{RANKED} teams that covered least often**")
-    charts.show(team_bars(teams.tail(RANKED), worst["team"], top))
+    charts.show(team_bars(teams.tail(RANKED), worst, top))
 
 # B. Does it last?
 rates = ", ".join(charts.fmt(c, "correlation") for c in lasting["correlation"])
@@ -124,14 +131,13 @@ st.dataframe(
 )
 
 # C. Team by team, following the best team from its first season to its latest.
-by_season = load_by_season()
-path = by_season[by_season["team"] == best["team"]].sort_values("season")
-first, last = path.iloc[0], path.iloc[-1]
+best_seasons = by_season[by_season["team"] == best["team"]].sort_values("season")
+first, last = best_seasons.iloc[0], best_seasons.iloc[-1]
 move = "fell" if last["cover_rate"] < first["cover_rate"] else "rose"
 charts.headline(
-    f"Team by team: {best['team']} {move} from {charts.fmt(first['cover_rate'], 'percent')} "
-    f"in {first['label']} ({first['games']} games) to "
-    f"{charts.fmt(last['cover_rate'], 'percent')} in {last['label']} ({last['games']} games)",
+    f"Team by team: {best['team']} {move} from "
+    f"{with_games(pct(first['cover_rate']) + ' in ' + first['label'], first['games'])} to "
+    f"{with_games(pct(last['cover_rate']) + ' in ' + last['label'], last['games'])}",
     "Share of its games each team covered the spread in each season, pushes left "
     "out; games in brackets.",
 )
