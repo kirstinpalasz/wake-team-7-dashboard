@@ -51,6 +51,13 @@ def favorite_cover_rate(
     One row per season: season, label, covers, games, cover_rate (a
     fraction) and the luck range, 50% +/- 1.96 x sqrt(0.25 / games).
     """
+    return _favorite_covers(engine, game_types, last_week=None)
+
+
+def _favorite_covers(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...], last_week: int | None
+) -> pd.DataFrame:
+    """Favorite covers by season, optionally only up to `last_week` (inclusive)."""
     df = read_sql(
         engine,
         """
@@ -63,10 +70,11 @@ def favorite_cover_rate(
           AND spread_line IS NOT NULL
           AND result <> spread_line
           AND game_type = ANY(:game_types)
+          AND (CAST(:last_week AS int) IS NULL OR week <= :last_week)
         GROUP BY season
         ORDER BY season
         """,
-        {"game_types": list(game_types)},
+        {"game_types": list(game_types), "last_week": last_week},
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
@@ -87,7 +95,7 @@ def weeks_1_9_cover_rate(
     covers, games, cover_rate (a fraction) and the luck range,
     50% +/- 1.96 x sqrt(0.25 / games).
     """
-    raise NotImplementedError("Issue #10")
+    return _favorite_covers(engine, game_types, last_week=9)
 
 
 def average_miss(
@@ -99,7 +107,23 @@ def average_miss(
     pushes included (a miss of 0). One row per season: season, label, games
     and average_miss (points).
     """
-    raise NotImplementedError("Issue #10")
+    df = read_sql(
+        engine,
+        """
+        SELECT season,
+               count(*) AS games,
+               avg(abs(result - spread_line)) AS average_miss
+        FROM game
+        WHERE result IS NOT NULL
+          AND game_type = ANY(:game_types)
+        GROUP BY season
+        ORDER BY season
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["label"] = df["season"].map(season_label)
+    df["average_miss"] = df["average_miss"].astype(float)
+    return df[["season", "label", "games", "average_miss"]]
 
 
 
