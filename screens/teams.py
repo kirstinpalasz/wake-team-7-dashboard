@@ -23,16 +23,16 @@ def load_teams() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=600)
-def load_lasting() -> pd.DataFrame:
-    """One row per pair of seasons: carry-over and top-eight hold together."""
-    engine = db.get_engine()
-    hold = metrics.top_eight_hold(engine)[["pair_label", "top_teams", "held"]]
-    return metrics.team_cover_carry_over(engine).merge(hold, on="pair_label")
-
-
-@st.cache_data(ttl=600)
 def load_by_season() -> pd.DataFrame:
     return metrics.team_cover_rate_by_season(db.get_engine())
+
+
+def lasting_by_pair(by_season: pd.DataFrame) -> pd.DataFrame:
+    """One row per pair of seasons: carry-over and top-eight hold together,
+    both worked out from the one by-season table (no further queries)."""
+    hold = metrics.top_eight_hold(db.get_engine(), by_season=by_season)
+    hold = hold[["pair_label", "top_teams", "held"]]
+    return metrics.carry_over(by_season, "cover_rate").merge(hold, on="pair_label")
 
 
 def pct(rate: float) -> str:
@@ -69,9 +69,9 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
 
 teams = load_teams()  # highest cover rate first
 best, worst = teams.iloc[0], teams.iloc[-1]
-lasting = load_lasting()  # oldest pair first
-latest, before = lasting.iloc[-1], lasting.iloc[-2]
 by_season = load_by_season()
+lasting = lasting_by_pair(by_season)  # oldest pair first
+latest, before = lasting.iloc[-1], lasting.iloc[-2]
 
 near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
 if near_zero:

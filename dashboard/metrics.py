@@ -263,14 +263,20 @@ def team_cover_carry_over(
 
 
 def top_eight_hold(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    by_season: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Of the eight teams that covered most often in a season, how many were
     above 50% the next season (screen 3, Q9). Teams tied for eighth place
     are all included, so top_teams can exceed eight. One row per pair:
     from_season, to_season, pair_label, top_teams, held, small_sample.
+
+    by_season: team_cover_rate_by_season's result, when the caller already
+    has it, to save a second trip to the database.
     """
-    by_season = team_cover_rate_by_season(engine, game_types)
+    if by_season is None:
+        by_season = team_cover_rate_by_season(engine, game_types)
     wide = by_season.pivot(index="team", columns="season", values="cover_rate")
     rows = []
     for f, t in SEASON_PAIRS:
