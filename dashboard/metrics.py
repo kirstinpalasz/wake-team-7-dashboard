@@ -30,3 +30,48 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """What this database is, in one row. Every course database has it."""
     return read_sql(engine, "SELECT display_name, description, granularity FROM meta.about")
 
+
+# Every game type the spec counts: regular season and the four playoff rounds.
+ALL_GAME_TYPES = ("REG", "WC", "DIV", "CON", "SB")
+
+
+def season_label(season: int) -> str:
+    """How a season reads on screen; 2026 is a half-season and says so."""
+    return "2026 (through week 9)" if season == 2026 else str(season)
+
+
+def favorite_cover_rate(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Share of games each season in which the betting favorite covered.
+
+    Home is the favorite when spread_line > 0 and covers when result >
+    spread_line; away is the favorite when spread_line < 0 and covers when
+    result < spread_line. Pushes (result = spread_line) are left out.
+    One row per season: season, label, covers, games, cover_rate (a
+    fraction) and the luck range, 50% +/- 1.96 x sqrt(0.25 / games).
+    """
+    df = read_sql(
+        engine,
+        """
+        SELECT season,
+               count(*) FILTER (WHERE (spread_line > 0 AND result > spread_line)
+                                   OR (spread_line < 0 AND result < spread_line)) AS covers,
+               count(*) AS games
+        FROM game
+        WHERE result IS NOT NULL
+          AND spread_line IS NOT NULL
+          AND result <> spread_line
+          AND game_type = ANY(:game_types)
+        GROUP BY season
+        ORDER BY season
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["label"] = df["season"].map(season_label)
+    df["cover_rate"] = df["covers"] / df["games"]
+    half = 1.96 * (0.25 / df["games"]) ** 0.5
+    df["luck_low"] = 0.5 - half
+    df["luck_high"] = 0.5 + half
+    return df[["season", "label", "covers", "games", "cover_rate", "luck_low", "luck_high"]]
+
