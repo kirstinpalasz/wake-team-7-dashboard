@@ -220,3 +220,68 @@ def furthest_from_even(df: pd.DataFrame, tie: float = 0.001) -> pd.DataFrame:
     return df.loc[gap >= gap.max() - tie].assign(_gap=gap).sort_values(
         "_gap", ascending=False
     ).drop(columns="_gap")
+
+
+# Back-to-back season pairs; the last one ends in the half-season of 2026.
+SEASON_PAIRS = [(2023, 2024), (2024, 2025), (2025, 2026)]
+
+
+def pair_label(from_season: int, to_season: int) -> str:
+    """How a pair of seasons reads on screen, e.g. "2023 to 2024"."""
+    return f"{season_label(from_season)} to {season_label(to_season)}"
+
+
+def carry_over(by_season: pd.DataFrame, measure: str) -> pd.DataFrame:
+    """Year-to-year carry-over of one team measure (spec, questions 9 and 12).
+
+    `by_season` has one row per team per season, with columns team, season
+    and `measure`. For each back-to-back pair, the Pearson correlation
+    (-1 to 1) across the teams present in both seasons. One row per pair:
+    from_season, to_season, pair_label, correlation, teams, small_sample
+    (True for the pair that ends in the half-season of 2026).
+    """
+    wide = by_season.pivot(index="team", columns="season", values=measure)
+    rows = []
+    for f, t in SEASON_PAIRS:
+        both = wide[[f, t]].dropna()
+        rows.append({
+            "from_season": f,
+            "to_season": t,
+            "pair_label": pair_label(f, t),
+            "correlation": both[f].corr(both[t]),
+            "teams": len(both),
+            "small_sample": t == 2026,
+        })
+    return pd.DataFrame(rows)
+
+
+def team_cover_carry_over(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Does a team's cover rate in one season predict the next? (screen 3, Q9)"""
+    return carry_over(team_cover_rate_by_season(engine, game_types), "cover_rate")
+
+
+def top_eight_hold(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Of the eight teams that covered most often in a season, how many were
+    above 50% the next season (screen 3, Q9). Teams tied for eighth place
+    are all included, so top_teams can exceed eight. One row per pair:
+    from_season, to_season, pair_label, top_teams, held, small_sample.
+    """
+    by_season = team_cover_rate_by_season(engine, game_types)
+    wide = by_season.pivot(index="team", columns="season", values="cover_rate")
+    rows = []
+    for f, t in SEASON_PAIRS:
+        eighth = wide[f].nlargest(8).min()
+        top = wide.loc[wide[f] >= eighth]
+        rows.append({
+            "from_season": f,
+            "to_season": t,
+            "pair_label": pair_label(f, t),
+            "top_teams": len(top),
+            "held": int((top[t] > 0.5).sum()),
+            "small_sample": t == 2026,
+        })
+    return pd.DataFrame(rows)
