@@ -76,6 +76,32 @@ def favorite_cover_rate(
     return df[["season", "label", "covers", "games", "cover_rate", "luck_low", "luck_high"]]
 
 
+def weeks_1_9_cover_rate(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Favorite cover rate over weeks 1 to 9 of each season (screen 1, Q13).
+
+    Same favorite covers as favorite_cover_rate, over games with week <= 9
+    only; those are all regular season, so the game types chosen do not
+    change it. Pushes are left out. One row per season: season, label,
+    covers, games, cover_rate (a fraction) and the luck range,
+    50% +/- 1.96 x sqrt(0.25 / games).
+    """
+    raise NotImplementedError("Issue #10")
+
+
+def average_miss(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """How far the betting line misses the final margin, on average (screen 1, Q2).
+
+    Mean of |result - spread_line| in points over every game with a result,
+    pushes included (a miss of 0). One row per season: season, label, games
+    and average_miss (points).
+    """
+    raise NotImplementedError("Issue #10")
+
+
 
 # Team covers: one row per team per game, pushes left out. The home team
 # covers when result > spread_line, the away team when result < spread_line.
