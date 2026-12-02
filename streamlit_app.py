@@ -1,31 +1,28 @@
-"""The dashboard's screens. Run it with:  streamlit run streamlit_app.py
+"""The Beat the Line dashboard. Run it with:  streamlit run streamlit_app.py
 
-This page is the template's starting point. It proves the app reads your
-team's database, and it is what the roadmap's hello-world deploy puts
-online. Replace it with the screens your spec describes and design.md draws;
-keep every query in dashboard/metrics.py and draw every chart with
-dashboard/charts.py.
+The app opens on the cover page: the database's name and the stakeholder
+brief, word for word. The screens that answer the brief's questions are built
+as design.md draws them, one Issue at a time.
 
 Rule for a public app on a shared login: no box where a viewer can type SQL.
 Filters (dropdowns, sliders, dates) pass values to the queries as parameters.
 """
 
+from pathlib import Path
+
 import streamlit as st
 
-from dashboard import db, metrics
+BRIEF = Path(__file__).parent / "briefs" / "stakeholder-email.md"
 
-st.set_page_config(page_title="Dashboard", layout="wide")
-
-
-# Cached for ten minutes: every viewer shares one answer instead of each
-# sending the same query to the server.
-@st.cache_data(ttl=600)
-def load_about():
-    return metrics.about(db.get_engine())
+st.set_page_config(page_title="Beat the Line", layout="wide")
 
 
-st.title("Dashboard")
+def cover() -> None:
+    """The cover page: no filters, tiles or charts (design.md, Cover)."""
+    st.title("Beat the Line")
+    st.markdown("Database: `endzone`")
+    # Two trailing spaces keep the brief's own line breaks (From, To, Subject).
+    st.markdown(BRIEF.read_text(encoding="utf-8").replace("\n", "  \n"))
 
-about = load_about()
-st.success(f"Connected to **{about.loc[0, 'display_name']}**: {about.loc[0, 'description']}")
-st.info("Your database is connected. Build the screens spec.md describes and design.md draws.")
+
+cover()

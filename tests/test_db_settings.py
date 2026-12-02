@@ -76,6 +76,10 @@ def test_placeholder_password_never_reaches_the_server(tmp_path):
         db.engine_from_secrets(secrets)
 
 
+@pytest.mark.skip(
+    reason="The cover page (#16) does not query the database. Bring this back "
+    "on the first screen that does (#17)."
+)
 def test_app_with_placeholder_password_asks_for_it_without_connecting(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
