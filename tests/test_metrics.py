@@ -90,11 +90,6 @@ def test_ac6_seasons_inside_luck_range(fav):
 
 # --- Issue #10: weeks 1-9 cover rate and average miss ----------------------
 
-@pytest.fixture(scope="module")
-def early(engine):
-    return metrics.weeks_1_9_cover_rate(engine).set_index("season")
-
-
 def test_ac4_average_miss_reconciles(engine):
     """AC-4: average miss 9.98 (2023), 9.70 (2024), 9.67 (2025), 9.49 (2026,
     through week 9), and each equals an independent SQL answer that adds up
@@ -118,10 +113,11 @@ def test_ac4_average_miss_reconciles(engine):
     assert df.loc[2026, "label"] == "2026 (through week 9)"
 
 
-def test_ac22_weeks_1_9_rate_reconciles(engine, early):
+def test_ac22_weeks_1_9_rate_reconciles(engine):
     """AC-22: weeks 1-9 favorite cover rate 53.9% (128), 53.7% (136),
     54.8% (135), 51.5% (130); each equals the independent SQL answer, and
     the regular-season-only figure is the same (game type does not change it)."""
+    early = metrics.weeks_1_9_cover_rate(engine).set_index("season")
     expected = {2023: (0.539, 128), 2024: (0.537, 136), 2025: (0.548, 135), 2026: (0.515, 130)}
     assert list(early.index) == SEASONS
     for season, (rate, games) in expected.items():
@@ -146,9 +142,10 @@ def test_ac22_weeks_1_9_rate_reconciles(engine, early):
     pd.testing.assert_frame_equal(reg_only, early)
 
 
-def test_ac23_weeks_1_9_inside_luck_range(early):
+def test_ac23_weeks_1_9_inside_luck_range(engine):
     """AC-23: every season's weeks 1-9 rate lies inside its luck range,
     50% +/- 1.96 x sqrt(0.25 / n), which runs from +/-8.4 to +/-8.7 points."""
+    early = metrics.weeks_1_9_cover_rate(engine).set_index("season")
     for season, row in early.iterrows():
         half = 1.96 * math.sqrt(0.25 / row["games"])
         assert row["luck_low"] == pytest.approx(0.5 - half)
