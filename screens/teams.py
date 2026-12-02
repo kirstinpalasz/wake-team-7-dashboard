@@ -90,10 +90,10 @@ charts.kpi_row([
      "delta": best["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
     {"label": f"Worst: {worst['team']}", "value": worst["cover_rate"], "kind": "percent",
      "delta": worst["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
-    {"label": f"Carry-over, {latest['pair_label']}", "value": latest["correlation"],
+    {"label": "Carry-over, latest pair", "value": latest["correlation"],
      "kind": "correlation", "delta": latest["correlation"] - before["correlation"],
      "versus": f"vs {before['pair_label']}", "neutral": True},
-    {"label": f"Top 8 still above 50%, {latest['pair_label']}", "value": latest["held"],
+    {"label": "Top 8 still above 50%, latest pair", "value": latest["held"],
      "of": latest["top_teams"], "kind": "count",
      "delta": latest["held"] - before["held"], "versus": f"vs {before['pair_label']}",
      "neutral": True},
@@ -139,12 +139,16 @@ st.dataframe(
 # C. Team by team, following the best team from its first season to its latest.
 best_seasons = by_season[by_season["team"] == best["team"]].sort_values("season")
 first, last = best_seasons.iloc[0], best_seasons.iloc[-1]
-move = "fell" if last["cover_rate"] < first["cover_rate"] else "rose"
+start = with_games(f"{pct(first['cover_rate'])} in {first['label']}", first["games"])
+end = with_games(f"{pct(last['cover_rate'])} in {last['label']}", last["games"])
+if pct(first["cover_rate"]) == pct(last["cover_rate"]):  # same once rounded
+    story = f"held at {pct(last['cover_rate'])} from {first['label']} to {last['label']}"
+else:
+    move = "fell" if last["cover_rate"] < first["cover_rate"] else "rose"
+    story = f"{move} from {start} to {end}"
 charts.headline(
-    f"Team by team: {best['team']} {move} from "
-    f"{with_games(pct(first['cover_rate']) + ' in ' + first['label'], first['games'])} to "
-    f"{with_games(pct(last['cover_rate']) + ' in ' + last['label'], last['games'])}",
+    f"Team by team: {best['team']} {story}",
     "Share of its games each team covered the spread in each season, pushes left "
-    "out; games in brackets.",
+    "out; each team's games in that season are shown in parentheses.",
 )
 st.dataframe(season_table(by_season), hide_index=True, width="stretch", height="content")
