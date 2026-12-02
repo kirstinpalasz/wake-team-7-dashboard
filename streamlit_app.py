@@ -25,4 +25,12 @@ def cover() -> None:
     st.markdown(BRIEF.read_text(encoding="utf-8").replace("\n", "  \n"))
 
 
-cover()
+pages = [
+    st.Page(cover, title="Cover", url_path="cover", default=True),
+    st.Page(
+        "screens/situations.py",
+        title="2. Where does the market get it wrong?",
+        url_path="situations",
+    ),
+]
+st.navigation(pages).run()
