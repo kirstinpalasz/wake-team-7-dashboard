@@ -150,3 +150,140 @@ def test_ac20_screen2_2026_label(screen2):
     )
     assert "2026" in text, "the all-seasons figures must say they include 2026"
     assert not re.search(r"2026(?! \(through week 9\))", text)
+
+
+# --- Issue #19: screen 3, Which teams beat the market? ---------------------
+
+SCREEN3 = ROOT / "screens" / "teams.py"
+PAIRS = ["2023 to 2024", "2024 to 2025", "2025 to 2026 (through week 9)"]
+
+
+@pytest.fixture(scope="module")
+def screen3(engine):
+    """Screen 3 as a viewer sees it at the defaults (all games, all seasons)."""
+    at = AppTest.from_file(str(SCREEN3), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def tile(at: AppTest, starts: str):
+    """The one number tile whose label starts with `starts` (any case)."""
+    found = [m for m in at.metric if m.label.lower().startswith(starts.lower())]
+    assert len(found) == 1, f"one tile starting {starts!r}, got {[m.label for m in at.metric]}"
+    return found[0]
+
+
+def bar_charts(at: AppTest) -> list[dict[str, float]]:
+    """Each ranked bar chart on screen, in order: bar label -> its value."""
+    out = []
+    for chart in at.get("plotly_chart"):
+        for trace in json.loads(chart.proto.spec)["data"]:
+            if trace["type"] == "bar":
+                out.append(dict(zip(trace["y"], values(trace["x"]))))
+    return out
+
+
+def cells(df) -> list[str]:
+    """Every cell of a table, as text."""
+    return [str(v) for v in df.to_numpy().ravel()]
+
+
+def pair_rows(at: AppTest) -> dict[str, str]:
+    """Pair of seasons -> the text of every table row that names it, joined.
+    Minus signs are written as plain hyphens so -0.08 and −0.08 read the same."""
+    rows = {p: "" for p in PAIRS}
+    for table in at.dataframe:
+        for _, row in table.value.iterrows():
+            text = " | ".join(str(v) for v in row).replace("−", "-")
+            for p in PAIRS:
+                if any(str(v) == p for v in row):
+                    rows[p] += " " + text
+    missing = [p for p, t in rows.items() if not t]
+    assert not missing, f"no table row for {missing}"
+    return rows
+
+
+def test_ac11_screen3_best_worst(screen3):
+    """AC-11: the five teams that covered most often are DET 60.7% (61 games),
+    JAX 60.0% (60), LA 60.0% (65), PIT 59.0% (61) and CHI 58.9% (56); the five
+    least often are TEN 35.1% (57), ATL 38.3% (60), NYJ 39.7% (58), NO 43.1%
+    (58) and CAR 44.8% (58). Two ranked bar charts, best first, with each
+    bar labeled "TEAM (n games)" and drawn at its cover rate as a fraction."""
+    best = {
+        "DET (61 games)": 0.607, "JAX (60 games)": 0.600, "LA (65 games)": 0.600,
+        "PIT (61 games)": 0.590, "CHI (56 games)": 0.589,
+    }
+    worst = {
+        "TEN (57 games)": 0.351, "ATL (60 games)": 0.383, "NYJ (58 games)": 0.397,
+        "NO (58 games)": 0.431, "CAR (58 games)": 0.448,
+    }
+    charts = bar_charts(screen3)
+    assert len(charts) == 2, "screen 3 draws two ranked bar charts: best, then worst"
+    for shown, expected in zip(charts, [best, worst]):
+        assert set(shown) == set(expected)
+        for label, rate in expected.items():
+            assert round(shown[label], 3) == rate, label
+    best_tile = tile(screen3, "Best")
+    assert "DET" in best_tile.label and best_tile.value == "60.7%"
+    worst_tile = tile(screen3, "Worst")
+    assert "TEN" in worst_tile.label and worst_tile.value == "35.1%"
+
+
+def test_ac13_screen3_det_by_season(screen3):
+    """AC-13: in the team-by-team table (all 32 teams, a column per season),
+    DET reads 70.0% for 2023 (20 games), 70.6% for 2024 (17), 47.1% for 2025
+    (17) and 42.9% for 2026 (through week 9) (7). Each cell reads like
+    "70.0% (20 games)"."""
+    tables = [t.value for t in screen3.dataframe if "Team" in t.value.columns]
+    assert len(tables) == 1, "one team-by-team table with a Team column"
+    t = tables[0]
+    assert len(t) == 32
+    det = t[t["Team"] == "DET"].iloc[0]
+    expected = {
+        "2023": ("70.0%", 20), "2024": ("70.6%", 17), "2025": ("47.1%", 17),
+        "2026 (through week 9)": ("42.9%", 7),
+    }
+    for season, (rate, games) in expected.items():
+        assert season in t.columns, f"no column {season!r}: {list(t.columns)}"
+        cell = str(det[season])
+        assert re.fullmatch(rf"{re.escape(rate)} \({games}( games)?\)", cell), (season, cell)
+
+
+def test_ac15_screen3_carryover(screen3):
+    """AC-15: the year-to-year carry-over of team cover rate reads 0.10 for
+    2023 to 2024, -0.08 for 2024 to 2025 and -0.01 for 2025 to 2026, and only
+    the 2025 to 2026 pair is marked as a small sample."""
+    rows = pair_rows(screen3)
+    for pair, value in zip(PAIRS, ["0.10", "-0.08", "-0.01"]):
+        assert re.search(rf"(?<![\d.]){re.escape(value)}(?!\d)", rows[pair]), (pair, rows[pair])
+    assert "small sample" in rows[PAIRS[2]].lower()
+    assert "small sample" not in (rows[PAIRS[0]] + rows[PAIRS[1]]).lower()
+    assert tile(screen3, "Carry-over").value.replace("−", "-") == "-0.01"
+
+
+def test_ac16_screen3_top_eight(screen3):
+    """AC-16: of the eight teams that covered most often in a season, the
+    number above 50% the next season reads 5 of 8 (2023 to 2024), 3 of 8
+    (2024 to 2025) and 4 of 8 (2025 to 2026)."""
+    rows = pair_rows(screen3)
+    for pair, held in zip(PAIRS, ["5 of 8", "3 of 8", "4 of 8"]):
+        assert held in rows[pair], (pair, rows[pair])
+    assert tile(screen3, "Top 8").value == "4 of 8"
+
+
+def test_ac20_screen3_2026_label(screen3):
+    """AC-20: wherever screen 3 shows 2026 (headlines, captions, tiles, table
+    headers and cells, chart labels), it reads '2026 (through week 9)'."""
+    parts = (
+        [m.value for m in screen3.markdown] + [c.value for c in screen3.caption]
+        + [s.value for s in screen3.subheader] + [h.value for h in screen3.header]
+        + [m.label for m in screen3.metric]
+    )
+    for table in screen3.dataframe:
+        parts += [str(c) for c in table.value.columns] + cells(table.value)
+    for chart in bar_charts(screen3):
+        parts += list(chart)
+    text = " ".join(parts)
+    assert "2026 (through week 9)" in text, "screen 3 shows 2026 figures and must label them"
+    assert not re.search(r"2026(?! \(through week 9\))", text)
