@@ -20,13 +20,29 @@ NEAR_ZERO = 0.2
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_teams() -> pd.DataFrame:
-    return metrics.team_cover_rate(db.get_engine())
+def load_teams(seasons: tuple[int, ...] = metrics.ALL_SEASONS) -> pd.DataFrame:
+    return metrics.team_cover_rate(db.get_engine(), seasons=seasons)
 
 
 @st.cache_data(ttl=600)
 def load_by_season() -> pd.DataFrame:
     return metrics.team_cover_rate_by_season(db.get_engine())
+
+
+def choose_seasons() -> tuple[tuple[int, ...], str]:
+    """The Seasons filter (all selected by default) and how the chosen span
+    reads in a caption. Stops the page if no season is chosen."""
+    chosen = st.sidebar.multiselect(
+        "Seasons", list(metrics.ALL_SEASONS), default=list(metrics.ALL_SEASONS),
+        format_func=metrics.season_label,
+    )
+    if not chosen:
+        st.info("Choose at least one season under Seasons in the sidebar.")
+        st.stop()
+    chosen = tuple(sorted(chosen))
+    if chosen == metrics.ALL_SEASONS:
+        return chosen, "all seasons 2023 to 2026 (through week 9)"
+    return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
 
 
 def lasting_by_pair(by_season: pd.DataFrame) -> pd.DataFrame:
@@ -69,7 +85,9 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
     return fig
 
 
-teams = load_teams()  # highest cover rate first
+seasons, span = choose_seasons()
+teams = load_teams(seasons)  # highest cover rate first; follows the filter
+# The season-by-season figures below always keep every season.
 best, worst = teams.iloc[0], teams.iloc[-1]
 by_season = load_by_season()
 lasting = lasting_by_pair(by_season)  # oldest pair first
@@ -103,8 +121,8 @@ charts.kpi_row([
 charts.headline(
     f"{best['team']} covered most ({pct(best['cover_rate'])}), "
     f"{worst['team']} least ({pct(worst['cover_rate'])})",
-    "Share of its games each team covered the spread, all seasons 2023 to 2026 "
-    "(through week 9), pushes left out. Each label gives the team's games.",
+    f"Share of its games each team covered the spread, {span}, "
+    "pushes left out. Each label gives the team's games.",
 )
 top = best["cover_rate"] * 1.2  # headroom for the value printed past each bar
 left, right = st.columns(2)

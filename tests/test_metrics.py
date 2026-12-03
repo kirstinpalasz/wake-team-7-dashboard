@@ -425,3 +425,30 @@ def test_ac16_top_eight_hold_reconciles(engine):
             for what in ("count(*)", "count(*) FILTER (WHERE b.rate > 0.5)")
         )
         assert (row.top_teams, row.held) == (top, held)
+
+
+# --- Issue #22: Seasons filter on the all-season figures -------------------
+
+def test_ac8_2023_home_rate_reconciles(engine):
+    """AC-8 reconciled: the all-seasons home rate, limited to 2023, equals an
+    independent count of 2023 home covers (pushes out) and reads 49.8%."""
+    sit = metrics.situation_cover_rate(engine, seasons=(2023,))
+    home = sit[(sit["situation"] == "Home team") & sit["season"].isna()].iloc[0]
+    covers = scalar(engine, "SELECT count(*) FROM game WHERE season = 2023"
+                    " AND location = 'Home' AND result > spread_line")
+    games = scalar(engine, "SELECT count(*) FROM game WHERE season = 2023"
+                   " AND location = 'Home' AND result <> spread_line")
+    assert (home["covers"], home["games"]) == (covers, games)
+    assert round(home["cover_rate"], 3) == 0.498
+    assert set(sit["season"].dropna()) == {2023}
+
+
+def test_team_cover_rate_seasons_reconciles(engine):
+    """Team cover rates limited to 2026 equal the 2026 rows of the
+    season-by-season figure, which is reconciled on its own (#12)."""
+    pooled = metrics.team_cover_rate(engine, seasons=(2026,)).set_index("team")
+    by_season = metrics.team_cover_rate_by_season(engine)
+    only = by_season[by_season["season"] == 2026].set_index("team")
+    assert len(pooled) == 32
+    for team, row in only.iterrows():
+        assert (pooled.loc[team, "covers"], pooled.loc[team, "games"]) == (row["covers"], row["games"]), team

@@ -33,8 +33,24 @@ FULL_SEASONS = [2023, 2024, 2025]
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_situations() -> pd.DataFrame:
-    return metrics.situation_cover_rate(db.get_engine())
+def load_situations(seasons: tuple[int, ...] = metrics.ALL_SEASONS) -> pd.DataFrame:
+    return metrics.situation_cover_rate(db.get_engine(), seasons=seasons)
+
+
+def choose_seasons() -> tuple[tuple[int, ...], str]:
+    """The Seasons filter (all selected by default) and how the chosen span
+    reads in a caption. Stops the page if no season is chosen."""
+    chosen = st.sidebar.multiselect(
+        "Seasons", list(metrics.ALL_SEASONS), default=list(metrics.ALL_SEASONS),
+        format_func=metrics.season_label,
+    )
+    if not chosen:
+        st.info("Choose at least one season under Seasons in the sidebar.")
+        st.stop()
+    chosen = tuple(sorted(chosen))
+    if chosen == metrics.ALL_SEASONS:
+        return chosen, "all seasons 2023 to 2026 (through week 9)"
+    return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
 
 
 def lean_table(sit: pd.DataFrame) -> pd.DataFrame:
@@ -53,8 +69,10 @@ def lean_table(sit: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-sit = load_situations()
-overall = sit[sit["season"].isna()].copy()
+seasons, span = choose_seasons()
+sit = load_situations()  # every season: the season-by-season table keeps them all
+chosen = load_situations(seasons)  # the all-seasons figures follow the filter
+overall = chosen[chosen["season"].isna()].copy()
 overall["gap"] = (overall["cover_rate"] - 0.5).abs()
 overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
 
@@ -95,8 +113,8 @@ luck_text = ("both within luck" if len(names) > 1 else "within luck") if inside 
 charts.headline(
     f"Furthest from 50%: {' and '.join(names)}, "
     f"{'tied at' if len(names) > 1 else 'at'} {rate_text}, {luck_text}",
-    "Cover rate of the side each situation singles out, all seasons 2023 to 2026 "
-    "(through week 9), pushes left out. Shaded band: luck range. Picking the most "
+    f"Cover rate of the side each situation singles out, {span}, "
+    "pushes left out. Shaded band: luck range. Picking the most "
     "extreme of six rates is a lenient test: if even that one stays inside its "
     "range, no situation shows a pattern beyond chance.",
 )
