@@ -87,8 +87,17 @@ def test_app_with_placeholder_password_asks_for_it_without_connecting(tmp_path, 
         example.replace('host = "datalake.databasevoyager.com"', 'host = "example.invalid"')
     )
     monkeypatch.chdir(tmp_path)
+    # Streamlit reads secrets.toml once per process and keeps it; earlier tests
+    # have loaded the real one. Forget it before this run and after it, so
+    # this run reads the placeholder and later runs read the real file again.
+    from streamlit.runtime.secrets import secrets_singleton
+
+    secrets_singleton._reset()
     # Screen 1 (#17) is the first screen that opens the database; the cover
     # page does not, so it cannot show the message.
-    app = AppTest.from_file(str(ROOT / "screens" / "accuracy.py"), default_timeout=10).run()
+    try:
+        app = AppTest.from_file(str(ROOT / "screens" / "accuracy.py"), default_timeout=10).run()
+    finally:
+        secrets_singleton._reset()
     assert not app.exception
     assert "paste the student password" in app.error[0].value
