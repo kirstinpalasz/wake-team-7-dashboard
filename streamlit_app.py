@@ -28,6 +28,11 @@ def cover() -> None:
 pages = [
     st.Page(cover, title="Cover", url_path="cover", default=True),
     st.Page(
+        "screens/accuracy.py",
+        title="1. How accurate is the market?",
+        url_path="accuracy",
+    ),
+    st.Page(
         "screens/situations.py",
         title="2. Where does the market get it wrong?",
         url_path="situations",

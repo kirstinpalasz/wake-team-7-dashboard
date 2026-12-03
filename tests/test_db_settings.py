@@ -76,10 +76,6 @@ def test_placeholder_password_never_reaches_the_server(tmp_path):
         db.engine_from_secrets(secrets)
 
 
-@pytest.mark.skip(
-    reason="The cover page (#16) does not query the database. Bring this back "
-    "on the first screen that does (#17)."
-)
 def test_app_with_placeholder_password_asks_for_it_without_connecting(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
@@ -91,6 +87,17 @@ def test_app_with_placeholder_password_asks_for_it_without_connecting(tmp_path, 
         example.replace('host = "datalake.databasevoyager.com"', 'host = "example.invalid"')
     )
     monkeypatch.chdir(tmp_path)
-    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=10).run()
+    # Streamlit reads secrets.toml once per process and keeps it; earlier tests
+    # have loaded the real one. Forget it before this run and after it, so
+    # this run reads the placeholder and later runs read the real file again.
+    from streamlit.runtime.secrets import secrets_singleton
+
+    secrets_singleton._reset()
+    # Screen 1 (#17) is the first screen that opens the database; the cover
+    # page does not, so it cannot show the message.
+    try:
+        app = AppTest.from_file(str(ROOT / "screens" / "accuracy.py"), default_timeout=10).run()
+    finally:
+        secrets_singleton._reset()
     assert not app.exception
     assert "paste the student password" in app.error[0].value
