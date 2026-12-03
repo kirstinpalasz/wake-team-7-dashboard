@@ -115,6 +115,7 @@ def average_miss(
                avg(abs(result - spread_line)) AS average_miss
         FROM game
         WHERE result IS NOT NULL
+          AND spread_line IS NOT NULL
           AND game_type = ANY(:game_types)
         GROUP BY season
         ORDER BY season
@@ -124,7 +125,6 @@ def average_miss(
     df["label"] = df["season"].map(season_label)
     df["average_miss"] = df["average_miss"].astype(float)
     return df[["season", "label", "games", "average_miss"]]
-
 
 
 # Team covers: one row per team per game, pushes left out. The home team
