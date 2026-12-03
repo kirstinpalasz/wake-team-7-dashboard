@@ -51,6 +51,13 @@ def favorite_cover_rate(
     One row per season: season, label, covers, games, cover_rate (a
     fraction) and the luck range, 50% +/- 1.96 x sqrt(0.25 / games).
     """
+    return _favorite_covers(engine, game_types, last_week=None)
+
+
+def _favorite_covers(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...], last_week: int | None
+) -> pd.DataFrame:
+    """Favorite covers by season, optionally only up to `last_week` (inclusive)."""
     df = read_sql(
         engine,
         """
@@ -63,10 +70,11 @@ def favorite_cover_rate(
           AND spread_line IS NOT NULL
           AND result <> spread_line
           AND game_type = ANY(:game_types)
+          AND (CAST(:last_week AS int) IS NULL OR week <= :last_week)
         GROUP BY season
         ORDER BY season
         """,
-        {"game_types": list(game_types)},
+        {"game_types": list(game_types), "last_week": last_week},
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
@@ -75,6 +83,48 @@ def favorite_cover_rate(
     df["luck_high"] = 0.5 + half
     return df[["season", "label", "covers", "games", "cover_rate", "luck_low", "luck_high"]]
 
+
+def weeks_1_9_cover_rate(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Favorite cover rate over weeks 1 to 9 of each season (screen 1, Q13).
+
+    Same favorite covers as favorite_cover_rate, over games with week <= 9
+    only; those are all regular season, so the game types chosen do not
+    change it. Pushes are left out. One row per season: season, label,
+    covers, games, cover_rate (a fraction) and the luck range,
+    50% +/- 1.96 x sqrt(0.25 / games).
+    """
+    return _favorite_covers(engine, game_types, last_week=9)
+
+
+def average_miss(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """How far the betting line misses the final margin, on average (screen 1, Q2).
+
+    Mean of |result - spread_line| in points over every game with a result,
+    pushes included (a miss of 0). One row per season: season, label, games
+    and average_miss (points).
+    """
+    df = read_sql(
+        engine,
+        """
+        SELECT season,
+               count(*) AS games,
+               avg(abs(result - spread_line)) AS average_miss
+        FROM game
+        WHERE result IS NOT NULL
+          AND spread_line IS NOT NULL
+          AND game_type = ANY(:game_types)
+        GROUP BY season
+        ORDER BY season
+        """,
+        {"game_types": list(game_types)},
+    )
+    df["label"] = df["season"].map(season_label)
+    df["average_miss"] = df["average_miss"].astype(float)
+    return df[["season", "label", "games", "average_miss"]]
 
 
 # Team covers: one row per team per game, pushes left out. The home team
