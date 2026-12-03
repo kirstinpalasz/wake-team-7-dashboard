@@ -403,14 +403,14 @@ ON_FIELD_SQL = """
     )
     SELECT pl.team, pl.season,
            o.epa - d.epa AS net_epa_per_play,
-           (coalesce(t.n, 0) - coalesce(g.n, 0))::float / pl.games
+           (coalesce(take.n, 0) - coalesce(give.n, 0))::float / pl.games
                AS turnover_margin_per_game,
            pl.close_wins / nullif(pl.close_games, 0) AS close_game_win_rate
     FROM played pl
     JOIN offense o ON o.season = pl.season AND o.team = pl.team
     JOIN defense d ON d.season = pl.season AND d.team = pl.team
-    LEFT JOIN giveaways g ON g.season = pl.season AND g.team = pl.team
-    LEFT JOIN takeaways t ON t.season = pl.season AND t.team = pl.team
+    LEFT JOIN giveaways give ON give.season = pl.season AND give.team = pl.team
+    LEFT JOIN takeaways take ON take.season = pl.season AND take.team = pl.team
 """
 
 
@@ -433,13 +433,12 @@ def team_on_field_by_season(
     turnover_margin_per_game, close_game_win_rate and cover_rate (fractions
     for the rates), ordered by team then season.
     """
+    measures = [column for column, _ in ON_FIELD_MEASURES]
     df = read_sql(engine, ON_FIELD_SQL, {"game_types": list(game_types)})
-    for column, _ in ON_FIELD_MEASURES:
-        df[column] = df[column].astype(float)
+    df[measures] = df[measures].astype(float)  # SQL numerics arrive as Decimal
     covers = team_cover_rate_by_season(engine, game_types)
     df = df.merge(covers[["team", "season", "label", "cover_rate"]], on=["team", "season"])
-    columns = [c for c, _ in ON_FIELD_MEASURES]
-    return df[["team", "season", "label", *columns, "cover_rate"]].sort_values(
+    return df[["team", "season", "label", *measures, "cover_rate"]].sort_values(
         ["team", "season"], ignore_index=True
     )
 
