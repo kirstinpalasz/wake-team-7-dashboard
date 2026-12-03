@@ -350,3 +350,52 @@ def top_eight_hold(
             "small_sample": t == 2026,
         })
     return pd.DataFrame(rows)
+
+
+# On-field measures (screen 4, questions 10 to 12). The three measures the
+# spec defines, in the order screen 4 shows them: column name, on-screen name.
+ON_FIELD_MEASURES = [
+    ("net_epa_per_play", "Net EPA per play"),
+    ("turnover_margin_per_game", "Turnover margin per game"),
+    ("close_game_win_rate", "Close-game win rate"),
+]
+
+
+def team_on_field_by_season(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Each team's on-field measures and cover rate in each season (screen 4).
+
+    Net EPA per play: mean epa on the team's real plays on offense
+    (posteam = team) minus mean epa on its opponents' real plays
+    (defteam = team); real plays have play_type in ('pass', 'run') and a
+    non-missing epa. Turnover margin per game: (takeaways - giveaways) /
+    games played, where giveaways are interception + fumble_lost on plays
+    with posteam = team and takeaways the same with defteam = team, all play
+    types. Close-game win rate: wins / games among the team's games with
+    |result| <= 8, a tie counting as half a win. Cover rate as in
+    team_cover_rate_by_season. Season is game.season.
+
+    One row per team per season: team, season, label, net_epa_per_play,
+    turnover_margin_per_game, close_game_win_rate and cover_rate (fractions
+    for the rates), ordered by team then season.
+    """
+    raise NotImplementedError("Issue #14")
+
+
+def cover_rate_links(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    by_season: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """How strongly each on-field measure goes with covering (screen 4, Q10, Q11).
+
+    The Pearson correlation (-1 to 1), across all team-seasons (2026
+    included), between team cover rate and each measure in
+    ON_FIELD_MEASURES. One row per measure, in that order: measure (column
+    name), label (on-screen name), correlation and team_seasons (rows used).
+
+    by_season: team_on_field_by_season's result, when the caller already has
+    it, to save a second trip to the database.
+    """
+    raise NotImplementedError("Issue #14")

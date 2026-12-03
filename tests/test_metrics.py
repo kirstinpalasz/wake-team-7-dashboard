@@ -452,3 +452,98 @@ def test_team_cover_rate_seasons_reconciles(engine):
     assert len(pooled) == 32
     for team, row in only.iterrows():
         assert (pooled.loc[team, "covers"], pooled.loc[team, "games"]) == (row["covers"], row["games"]), team
+
+
+# --- Issue #14: on-field measures and their link to covering ---------------
+
+# Each team-season's three on-field measures, written independently of the
+# metric, joined to its cover rate (TEAM_RATES_SQL above). Each measure takes
+# a different road from the spec's wording:
+# - net EPA: every real play credits its epa to the offense and charges it to
+#   the defense, then the two averages are taken side by side;
+# - turnover margin: every turnover is +1 for the defense and -1 for the
+#   offense, summed, over the games the team appears in on the game table;
+# - close-game win rate: a side's win share is (1 + sign of its margin) / 2,
+#   so a tie scores half without a CASE.
+ON_FIELD_SQL = TEAM_RATES_SQL + """
+    , real_plays AS (
+        SELECT g.season, p.posteam, p.defteam, p.epa
+        FROM play p JOIN game g ON g.game_id = p.game_id
+        WHERE p.play_type IN ('pass', 'run') AND p.epa IS NOT NULL
+    ), epa AS (
+        SELECT o.season, o.team, o.off_epa - d.def_epa AS net_epa
+        FROM (SELECT season, posteam AS team, avg(epa) AS off_epa
+              FROM real_plays GROUP BY season, posteam) o
+        JOIN (SELECT season, defteam AS team, avg(epa) AS def_epa
+              FROM real_plays GROUP BY season, defteam) d
+          ON d.season = o.season AND d.team = o.team
+    ), turnovers AS (
+        SELECT g.season, p.defteam AS team,
+               coalesce(p.interception, 0) + coalesce(p.fumble_lost, 0) AS swing
+        FROM play p JOIN game g ON g.game_id = p.game_id
+        UNION ALL
+        SELECT g.season, p.posteam,
+               -(coalesce(p.interception, 0) + coalesce(p.fumble_lost, 0))
+        FROM play p JOIN game g ON g.game_id = p.game_id
+    ), appearances AS (
+        SELECT season, home_team AS team, result AS margin FROM game
+        UNION ALL
+        SELECT season, away_team, -result FROM game
+    ), margin AS (
+        SELECT t.season, t.team, t.net::float / a.games AS turnover_margin
+        FROM (SELECT season, team, sum(swing) AS net FROM turnovers
+              WHERE team IS NOT NULL GROUP BY season, team) t
+        JOIN (SELECT season, team, count(*) AS games FROM appearances
+              GROUP BY season, team) a
+          ON a.season = t.season AND a.team = t.team
+    ), close_games AS (
+        SELECT season, team, avg((1 + sign(margin)) / 2.0) AS close_win_rate
+        FROM appearances WHERE abs(margin) <= 8 GROUP BY season, team
+    ), team_seasons AS (
+        SELECT r.season, r.team, r.rate, e.net_epa, m.turnover_margin,
+               c.close_win_rate
+        FROM rates r
+        JOIN epa e ON e.season = r.season AND e.team = r.team
+        JOIN margin m ON m.season = r.season AND m.team = r.team
+        JOIN close_games c ON c.season = r.season AND c.team = r.team
+    )
+"""
+
+
+def independent_link(engine, column: str) -> tuple[float, int]:
+    """(correlation, team-seasons) between cover rate and one measure,
+    computed by PostgreSQL's own corr() over ON_FIELD_SQL."""
+    corr = scalar(engine, ON_FIELD_SQL + f"SELECT corr(rate, {column}) FROM team_seasons")
+    n = scalar(engine, ON_FIELD_SQL + "SELECT count(*) FROM team_seasons")
+    return float(corr), n
+
+
+def test_ac17_epa_link_reconciles(engine):
+    """AC-17: the link between team cover rate and net EPA per play reads
+    0.52 over 128 team-seasons, and equals PostgreSQL's corr() over an
+    independent calculation of both."""
+    on_field = metrics.team_on_field_by_season(engine)
+    assert len(on_field) == 128
+    links = metrics.cover_rate_links(engine, by_season=on_field).set_index("measure")
+    assert list(links.index) == [m for m, _ in metrics.ON_FIELD_MEASURES]
+    row = links.loc["net_epa_per_play"]
+    expected, n = independent_link(engine, "net_epa")
+    assert row["team_seasons"] == n == 128
+    assert row["correlation"] == pytest.approx(expected)
+    assert round(row["correlation"], 2) == 0.52
+
+
+def test_ac18_turnover_close_game_links_reconcile(engine):
+    """AC-18: the link between team cover rate and turnover margin per game
+    reads 0.45, and with close-game win rate 0.49, over 128 team-seasons,
+    each equal to PostgreSQL's corr() over an independent calculation."""
+    links = metrics.cover_rate_links(engine).set_index("measure")
+    for measure, column, target in [
+        ("turnover_margin_per_game", "turnover_margin", 0.45),
+        ("close_game_win_rate", "close_win_rate", 0.49),
+    ]:
+        row = links.loc[measure]
+        expected, n = independent_link(engine, column)
+        assert row["team_seasons"] == n == 128, measure
+        assert row["correlation"] == pytest.approx(expected), measure
+        assert round(row["correlation"], 2) == target, measure
