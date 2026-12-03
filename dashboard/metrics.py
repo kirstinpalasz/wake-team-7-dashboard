@@ -350,3 +350,123 @@ def top_eight_hold(
             "small_sample": t == 2026,
         })
     return pd.DataFrame(rows)
+
+
+# On-field measures (screen 4, questions 10 to 12). The three measures the
+# spec defines, in the order screen 4 shows them: column name, on-screen name.
+ON_FIELD_MEASURES = [
+    ("net_epa_per_play", "Net EPA per play"),
+    ("turnover_margin_per_game", "Turnover margin per game"),
+    ("close_game_win_rate", "Close-game win rate"),
+]
+
+
+# One row per team per season with the three on-field measures, each built
+# from the spec's wording. Plays take their season and game type from game.
+ON_FIELD_SQL = """
+    WITH games AS (
+        SELECT game_id, season, home_team, away_team, result
+        FROM game
+        WHERE result IS NOT NULL AND game_type = ANY(:game_types)
+    ), real_plays AS (
+        SELECT g.season, p.posteam, p.defteam, p.epa
+        FROM play p JOIN games g USING (game_id)
+        WHERE p.play_type IN ('pass', 'run') AND p.epa IS NOT NULL
+    ), offense AS (
+        SELECT season, posteam AS team, avg(epa) AS epa
+        FROM real_plays GROUP BY season, posteam
+    ), defense AS (
+        SELECT season, defteam AS team, avg(epa) AS epa
+        FROM real_plays GROUP BY season, defteam
+    ), turnovers AS (
+        -- interception and fumble_lost are blank only on plays with neither
+        SELECT g.season, p.posteam, p.defteam,
+               coalesce(p.interception, 0) + coalesce(p.fumble_lost, 0) AS n
+        FROM play p JOIN games g USING (game_id)
+    ), giveaways AS (
+        SELECT season, posteam AS team, sum(n) AS n
+        FROM turnovers WHERE posteam IS NOT NULL GROUP BY season, posteam
+    ), takeaways AS (
+        SELECT season, defteam AS team, sum(n) AS n
+        FROM turnovers WHERE defteam IS NOT NULL GROUP BY season, defteam
+    ), team_games AS (
+        -- one row per team per game; margin is the team's points minus its opponent's
+        SELECT season, home_team AS team, result AS margin FROM games
+        UNION ALL
+        SELECT season, away_team AS team, -result AS margin FROM games
+    ), played AS (
+        SELECT season, team, count(*) AS games,
+               sum(CASE WHEN margin > 0 THEN 1.0 WHEN margin = 0 THEN 0.5 ELSE 0 END)
+                   FILTER (WHERE abs(margin) <= 8) AS close_wins,
+               count(*) FILTER (WHERE abs(margin) <= 8) AS close_games
+        FROM team_games GROUP BY season, team
+    )
+    SELECT pl.team, pl.season,
+           o.epa - d.epa AS net_epa_per_play,
+           (coalesce(take.n, 0) - coalesce(give.n, 0))::float / pl.games
+               AS turnover_margin_per_game,
+           pl.close_wins / nullif(pl.close_games, 0) AS close_game_win_rate
+    FROM played pl
+    JOIN offense o ON o.season = pl.season AND o.team = pl.team
+    JOIN defense d ON d.season = pl.season AND d.team = pl.team
+    LEFT JOIN giveaways give ON give.season = pl.season AND give.team = pl.team
+    LEFT JOIN takeaways take ON take.season = pl.season AND take.team = pl.team
+"""
+
+
+def team_on_field_by_season(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Each team's on-field measures and cover rate in each season (screen 4).
+
+    Net EPA per play: mean epa on the team's real plays on offense
+    (posteam = team) minus mean epa on its opponents' real plays
+    (defteam = team); real plays have play_type in ('pass', 'run') and a
+    non-missing epa. Turnover margin per game: (takeaways - giveaways) /
+    games played, where giveaways are interception + fumble_lost on plays
+    with posteam = team and takeaways the same with defteam = team, all play
+    types. Close-game win rate: wins / games among the team's games with
+    |result| <= 8, a tie counting as half a win. Cover rate as in
+    team_cover_rate_by_season. Season is game.season.
+
+    One row per team per season: team, season, label, net_epa_per_play,
+    turnover_margin_per_game, close_game_win_rate and cover_rate (fractions
+    for the rates), ordered by team then season.
+    """
+    measures = [column for column, _ in ON_FIELD_MEASURES]
+    df = read_sql(engine, ON_FIELD_SQL, {"game_types": list(game_types)})
+    df[measures] = df[measures].astype(float)  # SQL numerics arrive as Decimal
+    covers = team_cover_rate_by_season(engine, game_types)
+    df = df.merge(covers[["team", "season", "label", "cover_rate"]], on=["team", "season"])
+    return df[["team", "season", "label", *measures, "cover_rate"]].sort_values(
+        ["team", "season"], ignore_index=True
+    )
+
+
+def cover_rate_links(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    by_season: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """How strongly each on-field measure goes with covering (screen 4, Q10, Q11).
+
+    The Pearson correlation (-1 to 1), across all team-seasons (2026
+    included), between team cover rate and each measure in
+    ON_FIELD_MEASURES. One row per measure, in that order: measure (column
+    name), label (on-screen name), correlation and team_seasons (rows used).
+
+    by_season: team_on_field_by_season's result, when the caller already has
+    it, to save a second trip to the database.
+    """
+    if by_season is None:
+        by_season = team_on_field_by_season(engine, game_types)
+    rows = []
+    for column, label in ON_FIELD_MEASURES:
+        both = by_season[["cover_rate", column]].dropna()
+        rows.append({
+            "measure": column,
+            "label": label,
+            "correlation": both["cover_rate"].corr(both[column]),
+            "team_seasons": len(both),
+        })
+    return pd.DataFrame(rows)
