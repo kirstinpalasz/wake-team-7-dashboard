@@ -287,3 +287,35 @@ def test_ac20_screen3_2026_label(screen3):
     text = " ".join(parts)
     assert "2026 (through week 9)" in text, "screen 3 shows 2026 figures and must label them"
     assert not re.search(r"2026(?! \(through week 9\))", text)
+
+
+# --- Issue #22: Seasons filter on screens 2 and 3 --------------------------
+
+def pick_seasons(path: Path, seasons: list[int]) -> AppTest:
+    """Open a screen, choose only `seasons` under Seasons, and rerun it."""
+    at = AppTest.from_file(str(path), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    found = [m for m in at.sidebar.multiselect if m.label == "Seasons"]
+    assert len(found) == 1, "one Seasons multi-select in the sidebar"
+    found[0].set_value(seasons).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_ac8_2023_home_rate():
+    """AC-8: given all games and only 2023 selected under Seasons, when
+    screen 2 loads, then the home team's cover rate reads 49.8%."""
+    at = pick_seasons(SCREEN2, [2023])
+    home_tile = [m for m in at.metric if m.label == "Home team cover rate"][0]
+    assert home_tile.value == "49.8%"
+
+
+def test_ac14_season_table_keeps_all_seasons():
+    """AC-14: given only 2026 selected under Seasons, when screen 3 loads,
+    then the season-by-season table still shows all four seasons."""
+    at = pick_seasons(SCREEN3, [2026])
+    tables = [t.value for t in at.dataframe if "Team" in t.value.columns]
+    assert len(tables) == 1, "one team-by-team table with a Team column"
+    for season in ["2023", "2024", "2025", "2026 (through week 9)"]:
+        assert season in tables[0].columns, f"no column {season!r}"

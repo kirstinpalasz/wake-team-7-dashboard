@@ -33,6 +33,8 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
 
 # Every game type the spec counts: regular season and the four playoff rounds.
 ALL_GAME_TYPES = ("REG", "WC", "DIV", "CON", "SB")
+# Every season the spec counts; 2026 runs through week 9.
+ALL_SEASONS = (2023, 2024, 2025, 2026)
 
 
 def season_label(season: int) -> str:
@@ -135,19 +137,23 @@ TEAM_COVERS_SQL = """
         FROM game
         WHERE result IS NOT NULL AND spread_line IS NOT NULL
           AND result <> spread_line AND game_type = ANY(:game_types)
+          AND season = ANY(:seasons)
         UNION ALL
         SELECT season, away_team AS team, (result < spread_line)::int AS covered
         FROM game
         WHERE result IS NOT NULL AND spread_line IS NOT NULL
           AND result <> spread_line AND game_type = ANY(:game_types)
+          AND season = ANY(:seasons)
     )
 """
 
 
 def team_cover_rate(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
 ) -> pd.DataFrame:
-    """Each team's cover rate over all seasons pooled (screen 3, question 7).
+    """Each team's cover rate over the chosen seasons pooled (screen 3, question 7).
 
     Team covers: the home team covers when result > spread_line, the away
     team when result < spread_line; one row per team per game, pushes
@@ -163,7 +169,7 @@ def team_cover_rate(
         GROUP BY team
         ORDER BY sum(covered)::float / count(*) DESC, team
         """,
-        {"game_types": list(game_types)},
+        {"game_types": list(game_types), "seasons": list(seasons)},
     )
     df["cover_rate"] = df["covers"] / df["games"]
     return df[["team", "covers", "games", "cover_rate"]]
@@ -187,7 +193,7 @@ def team_cover_rate_by_season(
         GROUP BY team, season
         ORDER BY team, season
         """,
-        {"game_types": list(game_types)},
+        {"game_types": list(game_types), "seasons": list(ALL_SEASONS)},
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
@@ -214,7 +220,9 @@ SITUATIONS = [
 
 
 def situation_cover_rate(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
 ) -> pd.DataFrame:
     """How often the side each situation singles out covered the spread.
 
@@ -228,6 +236,7 @@ def situation_cover_rate(
     sides = "\n        UNION ALL\n".join(
         f"SELECT {i} AS ord, '{name}' AS situation, season, ({margin}) AS margin"
         f" FROM game WHERE {where} AND game_type = ANY(:game_types)"
+        " AND season = ANY(:seasons)"
         " AND result IS NOT NULL AND spread_line IS NOT NULL"
         for i, (name, where, margin) in enumerate(SITUATIONS)
     )
@@ -245,7 +254,7 @@ def situation_cover_rate(
         GROUP BY GROUPING SETS ((ord, situation, season), (ord, situation))
         ORDER BY season IS NULL, season, ord
         """,
-        {"game_types": list(game_types)},
+        {"game_types": list(game_types), "seasons": list(seasons)},
     )
     df["season"] = df["season"].astype("Int64")
     df["season_label"] = [
