@@ -447,3 +447,82 @@ def test_ac22_screen1_weeks_1_9(screen1):
         ("2023", 128, 0.539), ("2024", 136, 0.537), ("2025", 135, 0.548),
         ("2026 (through week 9)", 130, 0.515),
     ])
+
+
+# --- Issue #20: screen 4, What explains it on the field? -------------------
+
+SCREEN4 = ROOT / "screens" / "on_field.py"
+
+
+@pytest.fixture(scope="module")
+def screen4(engine):
+    """Screen 4 as a viewer sees it at the defaults (all games)."""
+    assert SCREEN4.is_file(), "screen 4 is not built yet (Issue #20)"
+    at = AppTest.from_file(str(SCREEN4), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def screen4_words(at: AppTest) -> str:
+    """The headlines, captions and tile text on screen 4."""
+    parts = (
+        [m.value for m in at.markdown] + [c.value for c in at.caption]
+        + [s.value for s in at.subheader] + [h.value for h in at.header]
+    )
+    for m in at.metric:
+        parts += [m.label, m.value, m.delta]
+    return " ".join(parts)
+
+
+def scatter_points(at: AppTest) -> list[int]:
+    """The number of dots in each chart on screen, in order."""
+    return [
+        sum(
+            len(values(t["x"]))
+            for t in json.loads(chart.proto.spec)["data"]
+            if t["type"] == "scatter" and "markers" in t.get("mode", "markers")
+        )
+        for chart in at.get("plotly_chart")
+    ]
+
+
+def test_ac17_screen4_epa_link(screen4):
+    """AC-17: the correlation between team cover rate and net EPA per play
+    reads 0.52 over 128 team-seasons, with a scatter of those 128 first."""
+    assert tile(screen4, "Efficiency link").value == "0.52"
+    assert "128 team-seasons" in screen4_words(screen4)
+    points = scatter_points(screen4)
+    assert points and points[0] == 128, points
+
+
+def test_ac18_screen4_turnover_close_links(screen4):
+    """AC-18: the correlation with turnover margin per game reads 0.45 and with
+    close-game win rate 0.49, over 128 team-seasons, one scatter each."""
+    assert tile(screen4, "Turnover link").value == "0.45"
+    assert tile(screen4, "Close-game link").value == "0.49"
+    assert scatter_points(screen4) == [128, 128, 128]
+
+
+def test_ac19_screen4_carryover(screen4):
+    """AC-19: the table gives each measure's year-to-year carry-over for the
+    three pairs of seasons. Pairs may run down the rows or across the top."""
+    expected = {
+        "net epa": ["0.32", "0.35", "0.34"],
+        "turnover": ["0.13", "0.30", "-0.16"],
+        "close": ["0.39", "-0.07", "0.07"],
+    }
+    assert len(screen4.dataframe) == 1, "screen 4 shows one carry-over table"
+    table = screen4.dataframe[0].value.astype(str)
+    table.columns = [str(c) for c in table.columns]
+    if not any(c.startswith(PAIRS[0]) for c in table.columns):
+        table = table.set_index(table.columns[0]).T
+        table = table.rename_axis("Measure").reset_index()
+    for measure, numbers in expected.items():
+        rows = table[table.iloc[:, 0].str.lower().str.startswith(measure)]
+        assert len(rows) == 1, f"one row for {measure!r}"
+        for pair, number in zip(PAIRS, numbers):
+            column = [c for c in table.columns if c.startswith(pair)]
+            assert len(column) == 1, f"one column for {pair}: {list(table.columns)}"
+            shown = rows.iloc[0][column[0]].replace("−", "-")
+            assert shown.startswith(number), (measure, pair, shown)
