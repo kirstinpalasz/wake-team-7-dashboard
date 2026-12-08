@@ -35,7 +35,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
 
-The cover page has no charts or tiles.
+The cover page has no charts; its three tiles are the tests behind the verdict.
 
 ### Drawings
 
@@ -45,9 +45,26 @@ the data, so their wording changes with the filters.
 #### Cover
 
 ```
+Beat the Line
 Database: endzone
+
+[| AFTER FURTHER REVIEW - THE RULING ON "BEAT THE LINE"]   (green banner, yellow edge)
+
+Don't launch: we found no betting pattern we can tell apart from luck.
+
+What this does not prove: a small edge could still be hiding. Over all seasons,
+a situation's cover rate has to sit 3.2 to 5.6 points from 50% before we can
+tell it from luck.
+
+[Replay angle 1         ] [Replay angle 2         ] [Replay angle 3              ]
+[Seasons where favorites] [Game situations that   ] [Season pairs where winning  ]
+[beat luck: 0 of 4      ] [beat luck: 0 of 6      ] [teams repeated: 0 of 3      ]
+
+------------------------------------------------------------------------------
+The question we were asked
 [Stakeholder brief, word for word]
-No filters, tiles or charts
+
+No filters or charts
 ```
 
 #### 1. How accurate is the market?
@@ -119,7 +136,12 @@ C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table
 
 ## Make it yours
 
-<What your team made its own, and why, in a few sentences, in your own words. Written at the end of /dashkit:make-it-yours.>
+We wanted Jaxon's leadership group to see the answer within 10 seconds and
+trust it. So the cover now leads with our ruling, "Don't launch", styled as a
+referee's review: the three tests behind it are the replay angles, in turf
+green with a penalty-flag yellow edge. To earn trust with people who know
+betting, it also says plainly what we did not prove. If any test ever shows
+something beyond luck, the headline changes to "Not settled".
 
 ---
 
@@ -139,9 +161,9 @@ change, with this file updated in the same commit.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults
   are the ones `spec.md` sets: all games and all seasons.
 - The cover page, where the app opens, is the exception to the rules above:
-  it shows the database's name and the stakeholder brief, word for word, and
-  needs no takeaway, headline numbers, or filters. How it looks is the
-  team's, from Make it yours.
+  it has no filters or charts. It shows the database's name, the review
+  banner, the verdict, what the verdict does not prove, the three tests behind
+  it, and the stakeholder brief, word for word (`dashboard/verdict.py`).
 
 ### Choosing a chart
 
@@ -176,11 +198,12 @@ the chart with the team before building it, and add a row here.
 
 ### Color
 
-- One accent color for what the headline is about; neutral gray for
+- One accent color, turf green (#1B6B3A), for what the headline is about; neutral gray for
   everything else; red only for a loss or a miss.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Nothing decorative: no 3-D, no background images, gridlines only where
+- Flag yellow (#FFD100) appears only as the edge of the cover's banner.
+- Nothing decorative on charts: no 3-D, no background images, gridlines only where
   reading a value needs them.
 
 ### When there is nothing to show
