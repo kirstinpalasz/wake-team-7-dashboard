@@ -35,7 +35,7 @@ def test_home_efficiency_link_matches_sql(engine, home):
 
 
 @pytest.mark.parametrize("button, opens", [
-    ("Explore Market Efficiencies", "Favorites cover (all seasons)"),
+    ("Explore Market Efficiencies", "Favorites cover"),
     ("Explore Betting Opportunities", "Home team cover rate"),
     ("Explore Team Performance", "Carry-over, latest pair"),
     ("Explore In-Game Insights", "Efficiency link"),
@@ -71,3 +71,24 @@ def test_make_the_call_uses_the_luck_range(engine, rate, games, verdict, low, hi
 
 def test_make_the_call_says_it_is_illustrative(home):
     assert any("Illustrative" in c.value and "not a prediction" in c.value for c in home.caption)
+
+
+def test_home_says_how_2026_was_handled_and_that_the_ruling_holds_without_it(home, engine):
+    """Under the ruling: how 2026 (wk 1–9) was weighted, and the ruling
+    re-run with 2026 left out, its seasons outside the luck range counted
+    here by independent SQL."""
+    from tests.conftest import scalar
+    text = " ".join(m.value for m in home.markdown)
+    assert "How we handled 2026 (wk 1–9)" in text
+    assert "about 13%" in text
+    outside = 0
+    for season in (2023, 2024, 2025):
+        games, covers = (scalar(engine, f"SELECT count(*) FILTER (WHERE {w}) FROM game WHERE season = :s "
+                                "AND result IS NOT NULL AND spread_line IS NOT NULL AND result <> spread_line",
+                                {"s": season})
+                         for w in ("true", "(spread_line > 0 AND result > spread_line) OR "
+                                           "(spread_line < 0 AND result < spread_line)"))
+        half = 1.96 * (0.25 / games) ** 0.5
+        outside += not (0.5 - half <= covers / games <= 0.5 + half)
+    assert f"With 2026 left out: {outside} of 3 seasons" in text, text
+    assert "The ruling does not depend on how 2026 is weighted." in text

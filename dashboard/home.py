@@ -92,6 +92,14 @@ def load() -> dict:
     def outside(df):
         return int(((df["cover_rate"] < df["luck_low"]) | (df["cover_rate"] > df["luck_high"])).sum())
 
+    # The same tests with 2026 (wk 1–9) left out, to show the ruling does not
+    # hang on how a half-season is weighted.
+    full = metrics.ALL_SEASONS[:-1]
+    seasons_x = metrics.favorite_cover_rate(engine, metrics.ALL_GAME_TYPES, full)
+    situations_x = metrics.situation_cover_rate(engine, metrics.ALL_GAME_TYPES, full)
+    situations_x = situations_x[situations_x["season"].isna()]
+    latest_share = float(seasons["games"].iloc[-1] / seasons["games"].sum())
+
     # How far from 50% an all-season rate must sit to stand out from luck.
     margins = (situations["luck_high"] - 0.5) * 100
 
@@ -99,7 +107,15 @@ def load() -> dict:
         "margin_low": float(margins.min()), "margin_high": float(margins.max()),
         "seasons_outside": outside(seasons), "seasons": len(seasons),
         "situations_outside": outside(situations), "situations": len(situations),
-        "carry": [float(c) for c in carry["correlation"]],
+        # The conclusion rests on the full-season pairs; the pair ending in
+        # 2026 (wk 1–9) compares 17 games with 8 or 9, an early read only.
+        "carry": [float(c) for c, to in zip(carry["correlation"], carry["to_season"])
+                  if to < metrics.ALL_SEASONS[-1]],
+        "carry_early": float(carry["correlation"].iloc[-1]),
+        "carry_pairs": list(carry["pair_label"]),
+        "latest_share": latest_share,
+        "seasons_outside_x": outside(seasons_x), "seasons_x": len(seasons_x),
+        "situations_outside_x": outside(situations_x), "situations_x": len(situations_x),
         "efficiency": float(links[EFFICIENCY]),
         # Strongest link with covering, and the steadiest from season to season?
         "efficiency_leads": bool(
@@ -144,6 +160,27 @@ def ruling(v: dict, lasting: int) -> None:
             f"seasons, a situation's cover rate has to sit {v['margin_low']:.1f} to "
             f"{v['margin_high']:.1f} points from 50% before we can tell it from luck."
         )
+        handled_2026(v, clear)
+
+
+def handled_2026(v: dict, clear: bool) -> None:
+    """How the half-season was weighted, and the ruling re-run without it."""
+    latest = metrics.season_label(metrics.ALL_SEASONS[-1])
+    clear_x = (v["seasons_outside_x"] == 0 and v["situations_outside_x"] == 0
+               and sum(abs(c) >= WEAK for c in v["carry"]) == 0)
+    carry = " and ".join(f"{c:.2f}" for c in v["carry"])
+    holds = ("The ruling does not depend on how 2026 is weighted." if clear_x == clear
+             else "Without 2026 the ruling would change: weigh it with care.")
+    st.markdown(
+        f"**How we handled {latest}.** We have only weeks 1–9 of 2026, so it carries "
+        f"about {v['latest_share']:.0%} of the pooled results: each game counts once, rather "
+        "than giving a half season the same weight as a full one. When we compare 2026 with "
+        "earlier years, we compare it with the same nine weeks of those years, and its "
+        "figures are marked as provisional with wider luck ranges. "
+        f"With 2026 left out: {v['seasons_outside_x']} of {v['seasons_x']} seasons and "
+        f"{v['situations_outside_x']} of {v['situations_x']} situations outside the luck "
+        f"range; carry-over {carry}. {holds}"
+    )
 
 
 def evidence(v: dict, lasting: int) -> list[dict]:
@@ -158,7 +195,7 @@ def evidence(v: dict, lasting: int) -> list[dict]:
                 "chance could explain." if v["seasons_outside"] == 0
                 else "At least one season sits further from 50% than chance explains."
             ),
-            "note": "Favorite cover rate, 2023 to 2026 (through week 9)",
+            "note": "Favorite cover rate, 2023 to 2026 (wk 1–9)",
             "button": "Explore Market Efficiencies",
         },
         {
@@ -175,15 +212,18 @@ def evidence(v: dict, lasting: int) -> list[dict]:
         },
         {
             "page": "teams", "icon": "groups", "title": "Team-Level Breakdown",
-            "label": "Season-to-season carry-over, latest pair",
+            "label": "Season-to-season carry-over, latest full pair",
             "value": charts.fmt(v["carry"][-1], "correlation"),
             "takeaway": (
                 "Teams that beat the line in one season are not reliably the same teams that "
                 "beat it the next." if lasting == 0
                 else "At least one pair of seasons shows more than a weak carry-over."
             ),
-            "note": "Carry-over: " + ", ".join(charts.fmt(c, "correlation") for c in v["carry"])
-                    + " (0 = no link). The latest pair is a small sample.",
+            "note": "Carry-over, full seasons: " + ", ".join(
+                        f"{p} {charts.fmt(c, 'correlation')}"
+                        for p, c in zip(v["carry_pairs"], v["carry"]))
+                    + f" (0 = no link). Early read, {v['carry_pairs'][-1]}: "
+                    + f"{charts.fmt(v['carry_early'], 'correlation')}, a small sample.",
             "button": "Explore Team Performance",
         },
         {

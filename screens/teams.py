@@ -13,6 +13,7 @@ import streamlit as st
 from dashboard import charts, db, filters, metrics
 
 RANKED = 5  # teams in each of the best and worst charts
+THIN = 10  # a season with fewer games is grayed out in the team-by-team table
 # A carry-over below this, either way, reads as "near zero": 0.2 is the
 # usual line below which a correlation counts as a weak link at most.
 NEAR_ZERO = 0.2
@@ -45,34 +46,6 @@ def load_roles(
 @st.cache_data(ttl=600)
 def load_by_season(game_types: tuple[str, ...]) -> pd.DataFrame:
     return metrics.team_cover_rate_by_season(db.get_engine(), game_types)
-
-
-def choose_seasons() -> tuple[tuple[int, ...], str]:
-    """The Seasons filter (all selected by default) and how the chosen span
-    reads in a caption. Stops the page if no season is chosen."""
-    chosen = st.sidebar.multiselect(
-        "Seasons", list(metrics.ALL_SEASONS), default=list(metrics.ALL_SEASONS),
-        format_func=metrics.season_label,
-    )
-    if not chosen:
-        st.info("Choose at least one season under Seasons in the sidebar.")
-        st.stop()
-    chosen = tuple(sorted(chosen))
-    if chosen == metrics.ALL_SEASONS:
-        return chosen, "all seasons 2023 to 2026 (through week 9)"
-    return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
-
-
-def choose_weeks() -> tuple[tuple[int, int], str]:
-    """The Weeks filter (every week by default) and how the chosen span reads
-    in a caption ("" when every week is kept)."""
-    first, last = metrics.ALL_WEEKS
-    weeks = st.sidebar.slider("Weeks", first, last, (first, last))
-    st.sidebar.caption("Weeks 19 to 22 are the playoffs.")
-    if tuple(weeks) == metrics.ALL_WEEKS:
-        return metrics.ALL_WEEKS, ""
-    lo, hi = weeks
-    return (lo, hi), f", week {lo}" if lo == hi else f", weeks {lo} to {hi}"
 
 
 # Streamlit reads text between two dollar signs as a math formula, so every
@@ -136,9 +109,18 @@ def season_table(by_season: pd.DataFrame):
     ])
     wide = cells.pivot(index="team", columns="season", values="cell").fillna("")
     rates = by_season.pivot(index="team", columns="season", values="cover_rate")
-    wide.columns = rates.columns = [metrics.season_label(s) for s in wide.columns]
+    thin = by_season.pivot(index="team", columns="season", values="games").fillna(0) < THIN
+    wide.columns = rates.columns = thin.columns = [metrics.season_label(s) for s in wide.columns]
     wide = wide.rename_axis("Team").reset_index()
-    return charts.gradient_table(wide, rates.reset_index(drop=True))
+    return charts.gradient_table(wide, rates.reset_index(drop=True), thin.reset_index(drop=True))
+
+
+def pick_team(point: dict) -> None:
+    """A click on a team in any chart picks it for the game-by-game chart.
+    Bar labels read "DET (61 games)"; the team is the part before " (". """
+    name = charts.clicked_name(point)
+    if name:
+        st.session_state["pick_team"] = name.split(" (")[0]
 
 
 def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float, worst_first: bool = False):
@@ -156,18 +138,21 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float, worst_first: b
     return fig
 
 
-game_types = filters.game_type()  # first in the sidebar; every loader takes it
-seasons, span = choose_seasons()
-weeks, week_words = choose_weeks()
-span += week_words
+game_types, seasons, weeks, span = filters.all_three()  # the sidebar, as on every screen
 games = filters.games_words(game_types)
 every_season = f"{metrics.ALL_SEASONS[0]} to {metrics.season_label(metrics.ALL_SEASONS[-1])}"
 teams = load_teams(game_types, seasons, weeks)  # highest cover rate first; follows the filters
+min_games = st.sidebar.slider(
+    "Minimum games per team", 0, max(1, int(teams["games"].max()) if not teams.empty else 1), 0,
+    help="Leave out teams with fewer games under these filters, so a handful of games "
+         "can't put a team at the top or bottom.")
+teams = teams[teams["games"] >= min_games]
 if teams.empty:
     charts.nothing_to_show("these games, seasons and weeks")
     st.stop()
 roles = load_roles(game_types, seasons, weeks)
 # The season-by-season figures below always keep every season and week.
+filters.not_applied("The season-by-season table and the carry-over keep every season and week.")
 best, worst = teams.iloc[0], teams.iloc[-1]
 by_season = load_by_season(game_types)
 lasting = lasting_by_pair(by_season)  # oldest pair first
@@ -178,7 +163,10 @@ by_role = roles.groupby("role")[["profit", "bets"]].sum()
 fav_ml = by_role.loc["Favorite", "profit"] / by_role.loc["Favorite", "bets"]
 dog_ml = by_role.loc["Underdog", "profit"] / by_role.loc["Underdog", "bets"]
 
-near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
+# The conclusion rests on the full-season pairs; the pair ending in 2026
+# (wk 1–9) compares 17 games with 8 or 9 and is only an early read.
+full_pairs = lasting[lasting["to_season"] < metrics.ALL_SEASONS[-1]]
+near_zero = bool((full_pairs["correlation"].abs() < NEAR_ZERO).all())
 charts.eyebrow("QUESTION 3 · Which teams beat the market?")
 if near_zero:
     charts.takeaway("Beating the line one season has said almost nothing about the next.")
@@ -204,6 +192,7 @@ else:
 # least profitable teams on the moneyline, then on the spread (at the
 # standard -110 price). Profit is per $100 bet, over the filters.
 wide = role_table(roles)
+wide = wide[wide["team"].isin(teams["team"])]  # the minimum games applies here too
 
 
 def profit_tiles(column: str, bet: str) -> list[dict]:
@@ -233,18 +222,7 @@ CARDS = [
     ("Spread at −110", profit_tiles("overall_spread_per_100", "Spread"),
      f"Teams ranked by profit per {DOLLAR}100 bet against the spread."),
 ]
-# Three cards in the style of screen 4's: white, a gray top border.
-st.html(f"""<style>
-[class*="st-key-team_card_"] {{ background: #FFFFFF; border-top: 0.3rem solid {charts.NEUTRAL}; }}
-[class*="st-key-team_card_"] [data-testid="stMetricValue"] {{
-  font-family: Oswald, sans-serif; font-weight: 700; font-size: 2.2rem;
-}}
-</style>""")
-for i, (box, (title, tiles, note)) in enumerate(zip(st.columns(3), CARDS)):
-    with box.container(border=True, key=f"team_card_{i}", height="stretch"):
-        st.subheader(title, anchor=False)
-        charts.kpi_row(tiles)
-        st.caption(note)
+charts.kpi_cards(CARDS)
 st.caption(
     f"Profit per {DOLLAR}100 bet over every game the team played, {span}, {games}. "
     f"Spread bets are priced at the standard -110 (a win pays {DOLLAR}90.91), since "
@@ -262,10 +240,11 @@ top = best["cover_rate"] * 1.2  # headroom for the value printed past each bar
 left, right = st.columns(2)
 with left:
     st.markdown(f"**{RANKED} teams that covered most often**")
-    charts.show(team_bars(teams.head(RANKED), best, top))
+    charts.show(team_bars(teams.head(RANKED), best, top), key="best_bars", on_click=pick_team)
 with right:
     st.markdown(f"**{RANKED} teams that covered least often**")
-    charts.show(team_bars(teams.tail(RANKED), worst, top, worst_first=True))
+    charts.show(team_bars(teams.tail(RANKED), worst, top, worst_first=True),
+                key="worst_bars", on_click=pick_team)
 
 # D. As favorite and as underdog: the spread and the moneyline side by side.
 charts.headline(
@@ -287,7 +266,7 @@ with left:
         by_cover, "team", "cover_rate_favorite", "cover_rate_underdog", kind="percent",
         reference=0.5, measure="spread", games=("ats_games_favorite", "ats_games_underdog"),
         total="overall_cover_rate",
-    ))
+    ), key="spread_dots", on_click=pick_team)
 with right:
     st.markdown("**Moneyline: profit per $100 bet, most profitable first**")
     # Sorted by overall profit, ties by team; the overall figure sits at the right.
@@ -296,11 +275,15 @@ with right:
         by_profit, "team", "profit_per_100_favorite", "profit_per_100_underdog", kind="money",
         reference=0, measure="moneyline", games=("bets_favorite", "bets_underdog"),
         total="overall_per_100",
-    ))
+    ), key="moneyline_dots", on_click=pick_team)
 
-# E. One team, game by game. The picker opens on the best team.
+# E. One team, game by game. The picker opens on the best team; clicking a
+# team in any chart above picks it here.
 names = sorted(teams["team"])
-team = st.selectbox("Team", names, index=names.index(best["team"]))
+if st.session_state.get("pick_team") not in names:
+    st.session_state["pick_team"] = best["team"]
+team = st.selectbox("Team", names, key="pick_team",
+                    help="Or click a team in any chart above.")
 one = load_team_games(team, game_types, seasons, weeks)
 covered, missed = int((one["covered"] == 1).sum()), int((one["covered"] == 0).sum())
 pushes, favored = int(one["covered"].isna().sum()), int((one["spread"] < 0).sum())
@@ -324,8 +307,9 @@ charts.headline(
     "Carry-over: how closely the 32 teams' cover rates in one season line up with "
     f"the next (0 = no link, 1 = perfect link), {every_season}, {games}. Top 8: of the eight teams that "
     "covered most often in the first season, how many covered more than 50% in "
-    "the next (ties for eighth all count). The pair ending in 2026 (through "
-    "week 9) rests on eight or nine games per team.",
+    "the next (ties for eighth all count). The pair ending in 2026 (wk 1–9) rests on "
+    "eight or nine games per team, so it is an early read only: the two full-season "
+    "pairs carry the conclusion.",
 )
 st.dataframe(
     pd.DataFrame({
@@ -350,6 +334,7 @@ else:
 charts.headline(
     f"Team by team: {best['team']} {story}",
     f"Share of its games each team covered the spread in each season, {every_season}, "
-    f"{games}, pushes left out; each team's games in that season are shown in parentheses.",
+    f"{games}, pushes left out; each team's games in that season are shown in parentheses. "
+    f"Gray, unshaded cells: fewer than {THIN} games, too few to read much into.",
 )
 st.dataframe(season_table(by_season), hide_index=True, width="stretch", height="content")

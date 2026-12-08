@@ -92,16 +92,20 @@ def rate_text_color(rate: float) -> str:
     return _blend(DOT, ACCENT, (rate - 0.5) / 0.5)
 
 
-def gradient_table(text: pd.DataFrame, rates: pd.DataFrame):
+def gradient_table(text: pd.DataFrame, rates: pd.DataFrame, thin: pd.DataFrame | None = None):
     """A table to pass to st.dataframe: `text` as shown, each cell whose
     column is in `rates` tinted by its rate on the red-to-green scale (the
-    rows of both line up). Other columns, such as a label, stay plain."""
+    rows of both line up). Other columns, such as a label, stay plain.
+    `thin`, if given, is True for cells on too few games: they keep their
+    text, in gray, with no tint."""
     def css(frame: pd.DataFrame) -> pd.DataFrame:
         out = pd.DataFrame("", index=frame.index, columns=frame.columns)
         for column in rates.columns:
+            muted = thin[column] if thin is not None else [False] * len(rates)
             out[column] = [
-                f"background-color: {c}; color: {TEXT}" if (c := rate_color(r)) else ""
-                for r in rates[column]
+                f"color: {NEUTRAL}" if m
+                else f"background-color: {c}; color: {TEXT}" if (c := rate_color(r)) else ""
+                for r, m in zip(rates[column], muted)
             ]
         return out
     return text.style.apply(css, axis=None)
@@ -131,7 +135,7 @@ def takeaway(sentence: str) -> None:
     st.header(sentence)
 
 
-def kpi_row(tiles: list[dict]) -> None:
+def kpi_row(tiles: list[dict], prefix: str = "") -> None:
     """A row of headline numbers, each against a comparison.
 
     Each tile is {"label", "value", "kind"} plus, optionally, "delta" (the
@@ -176,14 +180,33 @@ def kpi_row(tiles: list[dict]) -> None:
         else:
             color = "off" if note or tile.get("neutral") else "normal"
         if tile.get("good"):
-            column = column.container(key=f"kpi_good_{i}")
-            _style(f".st-key-kpi_good_{i} [data-testid='stMetricValue'] {{ color: {ACCENT}; }}")
+            column = column.container(key=f"kpi_good_{prefix}{i}")
+            _style(f".st-key-kpi_good_{prefix}{i} [data-testid='stMetricValue'] {{ color: {ACCENT}; }}")
         column.metric(
             tile["label"], value, note or delta,
             delta_color=color,
             delta_arrow="off" if note else "auto",
             help=tile.get("help"),
         )
+
+
+def kpi_cards(cards: list[tuple[str, list[dict], str]]) -> None:
+    """The headline numbers as white cards side by side, the same on every
+    screen: each card is (title, tiles as kpi_row takes them, a one-line note
+    under the numbers, or "")."""
+    _style(f"""[class*="st-key-kpi_card_"] {{ background: #FFFFFF; border-top: 0.3rem solid {NEUTRAL}; }}
+[class*="st-key-kpi_card_"] [data-testid="stMetricValue"] {{
+  font-family: Oswald, sans-serif; font-weight: 700; font-size: 2.2rem;
+}}""")
+    for i, (box, (title, tiles, note)) in enumerate(zip(st.columns(len(cards)), cards)):
+        with box.container(border=True, key=f"kpi_card_{i}", height="stretch"):
+            st.subheader(title, anchor=False)
+            # One number per line, so labels never crowd each other in a
+            # narrow card (the sidebar takes room on every screen).
+            for j, tile in enumerate(tiles):
+                kpi_row([tile], prefix=f"{i}_{j}_")
+            if note:
+                st.caption(note)
 
 
 def eyebrow(text: str) -> None:
@@ -236,7 +259,7 @@ def ranked_bar(
         marker_color=colors,
         texttemplate=f"%{{x:{d3}}}",
         textposition="outside",
-        cliponaxis=False,
+        cliponaxis=False, customdata=[[item] for item in data[label]],
         hovertemplate=f"%{{y}}: %{{x:{d3}}}<extra></extra>",
     )
     order = "total descending" if worst_first else "total ascending"
@@ -280,7 +303,7 @@ def trend_line(
         )
     fig.update_xaxes(title=None, showgrid=False)
     if pd.api.types.is_string_dtype(data[date]):
-        # Names such as "2023" and "2026 (through week 9)": without this the
+        # Names such as "2023" and "2026 (wk 1–9)": without this the
         # axis reads them as numbers and drops the ones that are not.
         fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
@@ -290,14 +313,34 @@ def trend_line(
     return _house(fig, height=height)
 
 
+def luck_hover(names, rates, games, who: str, extra=None) -> list[str]:
+    """Tooltips for a rate against its luck range, one per row: the name and
+    games in bold, how many the side covered, the luck range and whether the
+    rate sits inside it. `who` names the side ("Favorite", "Side").
+    `extra`, if given, is one more line per row."""
+    out = []
+    for i, (name, rate, n) in enumerate(zip(names, rates, games)):
+        half = 1.96 * (0.25 / n) ** 0.5
+        low, high = 0.5 - half, 0.5 + half
+        where = "inside" if low <= rate <= high else "outside"
+        text = (f"<b>{name}</b><br>{who} covered {round(rate * n):,} of {n:,} ({rate:.1%})"
+                f"<br>Luck range {low:.1%} to {high:.1%}: {where}")
+        if extra is not None:
+            text += f"<br>{extra[i]}"
+        out.append(text)
+    return out
+
+
 def dot_range(
     df: pd.DataFrame,
     label: str,
     rate: str,
     games: str,
     highlight: list[str] | None = None,
+    extra: list[str] | None = None,
 ) -> go.Figure:
     """Rates against chance: a dot per item over its shaded luck range.
+    `extra`: one more tooltip line per item (such as its rate by season).
 
     The luck range is 50% +/- 1.96 x sqrt(0.25 / games). Rows keep the order
     they arrive in, first at the top. Highlighted items get the accent color.
@@ -315,7 +358,9 @@ def dot_range(
         y=df[label], x=df[rate], mode="markers+text",
         marker={"size": 14, "color": [ACCENT if i in focus else DOT for i in df[label]]},
         text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
-        cliponaxis=False, hovertemplate="%{y}: %{x:.1%}<extra></extra>",
+        cliponaxis=False, customdata=[[item] for item in df[label]],
+        hovertext=luck_hover(df[label], df[rate], df[games], "Side", extra),
+        hovertemplate="%{hovertext}<extra></extra>",
     )
     fig.add_vline(x=0.5, line={"color": TEXT, "width": 1, "dash": "dash"})
     reach = max(float(luck.max()), float((df[rate] - 0.5).abs().max())) + 0.02
@@ -362,12 +407,13 @@ def role_dots(
         (favorite, "As favorite", ACCENT, games[0] if games else None),
         (underdog, "As underdog", NEGATIVE, games[1] if games else None),
     ]:
-        extra = " (%{customdata:,} games)" if count else ""
+        extra = " (%{customdata[1]:,} games)" if count else ""
         fig.add_scatter(
             x=df[column], y=df[label], mode="markers", name=name,
             marker={"size": 10, "color": color},
-            customdata=df[count] if count else None,
-            hovertemplate=f"%{{y}} {name.lower()}: %{{x:{d3}}}{extra}<extra></extra>",
+            # Each dot carries its row's name, so a click can report it.
+            customdata=list(zip(df[label], df[count] if count else [0] * len(df))),
+            hovertemplate=f"{name}: %{{x:{d3}}}{extra}<extra></extra>",
         )
     fig.add_vline(x=reference, line={"color": TEXT, "width": 1, "dash": "dash"})
     fig.update_xaxes(tickformat=_D3[kind], showgrid=False, title=None)
@@ -375,7 +421,7 @@ def role_dots(
                      categoryarray=list(df[label])[::-1], title=None)
     fig = _house(fig, height=max(240, 22 * len(df) + 80))
     fig.update_layout(
-        showlegend=True, meta={"measure": measure},
+        showlegend=True, meta={"measure": measure}, hovermode="y unified",
         legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
         margin={"l": 8, "r": 80 if total else 20, "t": 50, "b": 0},
     )
@@ -465,7 +511,8 @@ def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) 
         marker={"size": 15, "symbol": "circle-open", "color": DOT, "line": {"width": 2.5}},
         text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
         textfont={"color": DOT}, cliponaxis=False,
-        hovertemplate="%{y}: %{x:.1%}<extra></extra>",
+        hovertext=luck_hover(df[label], df[rate], df[games], "Favorite"),
+        hovertemplate="%{hovertext}<extra></extra>",
     )
     fig.add_vline(
         x=0.5, line={"color": TEXT, "width": 2.5, "dash": "dash"},
@@ -501,8 +548,15 @@ def scatter(
     level: float | None = None,
     level_name: str = "",
     height: int = 380,
+    extra: str | None = None,
+    click: str | None = None,
+    faded: pd.Series | None = None,
 ) -> go.Figure:
     """Two measures against each other: one dot per row.
+
+    extra: a column of more tooltip text (a line or two) per row.
+    click: a column whose value a click on the dot reports (charts.show).
+    faded: True for rows to show hollow and pale (a thin sample).
 
     highlight: True for the rows to pick out; the rest stay, in gray.
     trend adds the least-squares line through every row, highlighted or not.
@@ -511,19 +565,30 @@ def scatter(
     fig = go.Figure()
     # Hover text in the axis titles' plain words, never column names.
     who = "<b>%{hovertext}</b><br>" if name else ""
+    more = "<br>%{customdata[1]}" if extra else ""
     hover = (f"{who}{y_title}: %{{y:{_D3[y_kind]}}}<br>"
-             f"{x_title}: %{{x:{_D3[x_kind]}}}<extra></extra>")
+             f"{x_title}: %{{x:{_D3[x_kind]}}}{more}<extra></extra>")
 
     def dots(rows: pd.DataFrame, marker: dict) -> None:
+        if rows.empty:
+            return
+        data = None
+        if click or extra:
+            data = list(zip(rows[click] if click else [""] * len(rows),
+                            rows[extra] if extra else [""] * len(rows)))
         fig.add_scatter(
-            x=rows[x], y=rows[y], mode="markers", marker=marker,
+            x=rows[x], y=rows[y], mode="markers", marker=marker, customdata=data,
             hovertext=rows[name] if name else None, hovertemplate=hover,
         )
 
+    thin = faded if faded is not None else pd.Series(False, index=df.index)
+    pale = {"color": "rgba(0,0,0,0)", "size": 8, "line": {"color": NEUTRAL, "width": 1.5}}
     if highlight is None or not highlight.any():
-        dots(df, {"color": color, "size": 9, "opacity": 0.65})
+        dots(df[~thin], {"color": color, "size": 9, "opacity": 0.65})
+        dots(df[thin], pale)
     else:
-        dots(df[~highlight], {"color": NEUTRAL, "size": 8, "opacity": 0.6})
+        dots(df[~highlight & ~thin], {"color": NEUTRAL, "size": 8, "opacity": 0.6})
+        dots(df[~highlight & thin], pale)
         dots(df[highlight], {"color": color, "size": 16, "line": {"color": TEXT, "width": 2}})
     if trend:
         slope, intercept = np.polyfit(df[x], df[y], 1)
@@ -592,9 +657,58 @@ def compare_lines(
     return fig
 
 
-def show(fig: go.Figure) -> None:
-    """Put a chart on the page, full width, without the toolbar."""
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+def histogram(df: pd.DataFrame, start: str, count: str, width: float, axis: str,
+              mean: float | None = None) -> go.Figure:
+    """How often each value range occurs: one bar per bin, from `start` to
+    `start` + `width`, with a dashed line at 0 so a reader can see whether
+    the bars lean to one side. `mean`, if given, is marked with a short
+    labeled line. `axis` names the x-axis."""
+    centers = df[start] + width / 2
+    fig = go.Figure(go.Bar(
+        x=centers, y=df[count], width=width * 0.92, marker_color=NEUTRAL,
+        customdata=list(zip(df[start], df[start] + width)),
+        hovertemplate=("<b>%{customdata[0]} to %{customdata[1]} points</b><br>"
+                       "%{y:,} games<extra></extra>"),
+    ))
+    left = mean is not None and mean > 0  # keep the two labels on opposite sides
+    fig.add_vline(x=0, line={"color": TEXT, "width": 1.5, "dash": "dash"},
+                  annotation_text="0: line exactly right",
+                  annotation_position="top left" if left else "top right",
+                  annotation_font={"size": 12, "color": TEXT})
+    if mean is not None:
+        fig.add_vline(x=mean, line={"color": ACCENT, "width": 2},
+                      annotation_text=f"average {mean:+.1f}",
+                      annotation_position="top right" if left else "top left",
+                      annotation_font={"size": 12, "color": ACCENT})
+    fig.update_xaxes(title=axis, showgrid=False, zeroline=False)
+    fig.update_yaxes(title="Games", gridcolor="#ECEEF1")
+    fig = _house(fig, height=300)
+    fig.update_layout(margin={"l": 8, "r": 20, "t": 40, "b": 0}, bargap=0)
+    return fig
+
+
+def show(fig: go.Figure, key: str | None = None, on_click=None):
+    """Put a chart on the page, full width, without the toolbar. Given
+    `on_click` (a function), clicking a point calls it with the point, a
+    dict whose "customdata" names what was clicked; `key` is then required."""
+    if on_click is None:
+        return st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+    def clicked() -> None:
+        points = st.session_state[key].selection.points
+        if points:
+            on_click(points[0])
+
+    return st.plotly_chart(fig, width="stretch", config={"displayModeBar": False},
+                           key=key, on_select=clicked, selection_mode="points")
+
+
+def clicked_name(point: dict) -> str | None:
+    """The name a clicked point carries in its customdata (first value)."""
+    data = point.get("customdata")
+    if isinstance(data, (list, tuple)):
+        data = data[0] if data else None
+    return None if data is None else str(data)
 
 
 def nothing_to_show(what: str = "these filters") -> None:

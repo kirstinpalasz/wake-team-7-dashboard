@@ -39,25 +39,11 @@ BELOW_EVEN = "#FADFC2"
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
 def load_situations(
-    game_types: tuple[str, ...], seasons: tuple[int, ...] = metrics.ALL_SEASONS
+    game_types: tuple[str, ...],
+    seasons: tuple[int, ...] = metrics.ALL_SEASONS,
+    weeks: tuple[int, int] = metrics.ALL_WEEKS,
 ) -> pd.DataFrame:
-    return metrics.situation_cover_rate(db.get_engine(), game_types, seasons)
-
-
-def choose_seasons() -> tuple[tuple[int, ...], str]:
-    """The Seasons filter (all selected by default) and how the chosen span
-    reads in a caption. Stops the page if no season is chosen."""
-    chosen = st.sidebar.multiselect(
-        "Seasons", list(metrics.ALL_SEASONS), default=list(metrics.ALL_SEASONS),
-        format_func=metrics.season_label,
-    )
-    if not chosen:
-        st.info("Choose at least one season under Seasons in the sidebar.")
-        st.stop()
-    chosen = tuple(sorted(chosen))
-    if chosen == metrics.ALL_SEASONS:
-        return chosen, "all seasons 2023 to 2026 (through week 9)"
-    return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
+    return metrics.situation_cover_rate(db.get_engine(), game_types, seasons, weeks)
 
 
 def lean_table(sit: pd.DataFrame) -> tuple[pd.DataFrame, set[str]]:
@@ -87,10 +73,12 @@ def shade(cell: str) -> str:
     return f"background-color: {color}; color: {charts.TEXT}"
 
 
-game_types = filters.game_type()  # first in the sidebar; every loader takes it
-seasons, span = choose_seasons()
-sit = load_situations(game_types)  # every season: the season-by-season table keeps them all
-chosen = load_situations(game_types, seasons)  # the all-seasons figures follow the filter
+game_types, seasons, weeks, span = filters.all_three()  # the sidebar, as on every screen
+# The season-by-season table keeps the three full seasons whatever Seasons
+# says (it asks whether a lean repeats); every figure follows Weeks.
+sit = load_situations(game_types, metrics.ALL_SEASONS, weeks)
+chosen = load_situations(game_types, seasons, weeks)
+filters.not_applied("The season-by-season table always shows the three full seasons, 2023 to 2025.")
 overall = chosen[chosen["season"].isna()].copy()
 overall["gap"] = (overall["cover_rate"] - 0.5).abs()
 overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
@@ -123,18 +111,24 @@ else:
         "season by season, before treating it as an edge."
     )
 
-charts.kpi_row([
-    {"label": "Home team cover rate", "value": home["cover_rate"], "kind": "percent",
-     "delta": home["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
-    {"label": "Furthest situation from 50%", "value": furthest.iloc[0]["cover_rate"],
-     "kind": "percent", "delta": furthest.iloc[0]["cover_rate"] - 0.5,
-     "versus": "vs 50%", "neutral": True},
-    {"label": "Outside luck range", "value": outside, "of": total, "kind": "count",
-     "help": "Situations outside their luck range: cover rates further from 50% "
-             "than chance explains."},
-    {"label": "Same lean, 3 seasons", "value": same_lean, "of": total, "kind": "count",
-     "help": "Situations that lean the same way (above or below 50%) in all three "
-             "full seasons."},
+charts.kpi_cards([
+    ("Home field", [
+        {"label": "Home team cover rate", "value": home["cover_rate"], "kind": "percent",
+         "delta": home["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
+    ], f"Over {home['games']:,} games, {span}."),
+    ("Furthest from 50%", [
+        {"label": "Furthest situation from 50%", "value": furthest.iloc[0]["cover_rate"],
+         "kind": "percent", "delta": furthest.iloc[0]["cover_rate"] - 0.5,
+         "versus": "vs 50%", "neutral": True},
+    ], f"{LABEL[furthest.iloc[0]['situation']]}: the most extreme of the {WORDS[total]} situations."),
+    ("Beyond chance?", [
+        {"label": "Outside luck range", "value": outside, "of": total, "kind": "count",
+         "help": "Situations outside their luck range: cover rates further from 50% "
+                 "than chance explains."},
+        {"label": "Same lean, 3 seasons", "value": same_lean, "of": total, "kind": "count",
+         "help": "Situations that lean the same way (above or below 50%) in all three "
+                 "full seasons."},
+    ], "An edge would need a situation outside its luck range, season after season."),
 ])
 
 # A. Furthest from 50%.
@@ -158,14 +152,47 @@ chart = pd.DataFrame({
     "games": shown["games"].to_numpy(),
 })
 tied = {f"{LABEL[s]} ({g:,} games)" for s, g in zip(furthest["situation"], furthest["games"])}
-charts.show(charts.dot_range(chart, "situation", "rate", "games", highlight=sorted(tied)))
+by_label = dict(zip(chart["situation"], shown["situation"]))
+seasons_line = [
+    "By season: " + " · ".join(
+        f"{metrics.season_label(int(r['season']))} {charts.fmt(r['cover_rate'], 'percent')}"
+        for _, r in sit[(sit["situation"] == name) & sit["season"].isin(FULL_SEASONS)].iterrows())
+    for name in shown["situation"]
+]
+
+
+def pick_situation(point: dict) -> None:
+    """A click on a situation opens its season-by-season breakdown."""
+    name = charts.clicked_name(point)
+    if name in by_label:
+        st.session_state["situation"] = by_label[name]
+
+
+charts.show(charts.dot_range(chart, "situation", "rate", "games", highlight=sorted(tied),
+                             extra=seasons_line),
+            key="situation_dots", on_click=pick_situation)
+picked = st.session_state.get("situation")
+if picked in set(shown["situation"]):
+    rows = sit[(sit["situation"] == picked) & sit["season"].notna()]
+    st.markdown(f"**{LABEL[picked]}, season by season**")
+    st.dataframe(pd.DataFrame({
+        "Season": rows["season_label"],
+        "Cover rate": [charts.fmt(r, "percent") for r in rows["cover_rate"]],
+        "Games": rows["games"].astype(int),
+        "Luck range": [f"{lo:.1%} to {hi:.1%}" for lo, hi in zip(rows["luck_low"], rows["luck_high"])],
+        "Beyond chance?": ["Yes" if not lo <= r <= hi else "No"
+                           for r, lo, hi in zip(rows["cover_rate"], rows["luck_low"], rows["luck_high"])],
+    }), hide_index=True, width="stretch", height="content")
+else:
+    st.caption("Click a situation in the chart to see it season by season.")
 
 # B. No situation leans the same way.
 charts.headline(
     "No situation leans the same way in all three full seasons"
     if same_lean == 0
     else f"{same_lean} of {total} situations lean the same way in all three full seasons",
-    f"Cover rate by full season, 2023 to 2025, {filters.games_words(game_types)}, "
+    f"Cover rate by full season, 2023 to 2025{filters.week_words(weeks)}, "
+    f"{filters.games_words(game_types)}, "
     "pushes left out. Green: above 50%. Orange: below 50%."
     + (f" Even the {WORDS[len(shown)]} furthest from 50% switch sides from season to season."
        if leaning.isdisjoint(shown["situation"]) else ""),

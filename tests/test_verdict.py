@@ -51,7 +51,7 @@ def test_cover_carry_over_matches_sql(engine):
             SELECT season, away_team, -{H} FROM game WHERE {PLAYED}),
         r AS (SELECT season, team, avg((m > 0)::int)::float AS rate FROM t GROUP BY season, team)
         SELECT string_agg(to_char(c, 'FM990.00'), ', ' ORDER BY season),
-               (array_agg(to_char(c, 'FM990.00') ORDER BY season DESC))[1]
+               (array_agg(to_char(c, 'FM990.00') ORDER BY season DESC))[2]
         FROM (SELECT a.season, corr(a.rate, b.rate)::numeric AS c
               FROM r a JOIN r b ON b.team = a.team AND b.season = a.season + 1
               GROUP BY a.season) p"""
@@ -60,8 +60,14 @@ def test_cover_carry_over_matches_sql(engine):
         rates, latest = conn.execute(text(sql)).one()
 
     at = open_app()
-    assert tiles(at)[2] == latest
-    assert any(f"Carry-over: {rates} " in c.value for c in at.caption)
+    # The card shows the latest full-season pair (2024 to 2025); the pair
+    # ending in 2026 (wk 1–9) is named as an early read.
+    full = rates.split(", ")
+    assert tiles(at)[2] == latest == full[1]
+    note = [c.value for c in at.caption if c.value.startswith("Carry-over, full seasons")]
+    assert len(note) == 1
+    assert f"2023 to 2024 {full[0]}, 2024 to 2025 {full[1]}" in note[0]
+    assert f"Early read, 2025 to 2026 (wk 1–9): {full[2]}" in note[0]
 
 
 def test_cover_limit_range_matches_sql(engine):

@@ -57,11 +57,14 @@ def game_types_for(choice: str) -> tuple[str, ...]:
 
 def season_label(season: int) -> str:
     """How a season reads on screen; 2026 is a half-season and says so."""
-    return "2026 (through week 9)" if season == 2026 else str(season)
+    return "2026 (wk 1–9)" if season == 2026 else str(season)
 
 
 def favorite_cover_rate(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """Share of games each season in which the betting favorite covered.
 
@@ -70,12 +73,17 @@ def favorite_cover_rate(
     result < spread_line. Pushes (result = spread_line) are left out.
     One row per season: season, label, covers, games, cover_rate (a
     fraction) and the luck range, 50% +/- 1.96 x sqrt(0.25 / games).
+    Only the seasons and weeks (first, last) chosen count.
     """
-    return _favorite_covers(engine, game_types, last_week=None)
+    return _favorite_covers(engine, game_types, None, seasons, weeks)
 
 
 def _favorite_covers(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...], last_week: int | None
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...],
+    last_week: int | None,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """Favorite covers by season, optionally only up to `last_week` (inclusive)."""
     df = read_sql(
@@ -91,10 +99,11 @@ def _favorite_covers(
           AND result <> spread_line
           AND game_type = ANY(:game_types)
           AND (CAST(:last_week AS int) IS NULL OR week <= :last_week)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi
         GROUP BY season
         ORDER BY season
         """,
-        {"game_types": list(game_types), "last_week": last_week},
+        {**_filters(game_types, seasons, weeks), "last_week": last_week},
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
@@ -105,7 +114,9 @@ def _favorite_covers(
 
 
 def weeks_1_9_cover_rate(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
 ) -> pd.DataFrame:
     """Favorite cover rate over weeks 1 to 9 of each season (screen 1, Q13).
 
@@ -115,11 +126,14 @@ def weeks_1_9_cover_rate(
     covers, games, cover_rate (a fraction) and the luck range,
     50% +/- 1.96 x sqrt(0.25 / games).
     """
-    return _favorite_covers(engine, game_types, last_week=9)
+    return _favorite_covers(engine, game_types, 9, seasons)
 
 
 def average_miss(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """How far the betting line misses the final margin, on average (screen 1, Q2).
 
@@ -137,14 +151,46 @@ def average_miss(
         WHERE result IS NOT NULL
           AND spread_line IS NOT NULL
           AND game_type = ANY(:game_types)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi
         GROUP BY season
         ORDER BY season
         """,
-        {"game_types": list(game_types)},
+        _filters(game_types, seasons, weeks),
     )
     df["label"] = df["season"].map(season_label)
     df["average_miss"] = df["average_miss"].astype(float)
     return df[["season", "label", "games", "average_miss"]]
+
+
+def line_misses(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
+) -> pd.DataFrame:
+    """Does the line miss in a consistent direction? (screen 1, Q2)
+
+    For every game with a favorite (spread_line not 0), the favorite's final
+    margin minus the spread: sign(spread_line) x (result - spread_line).
+    Above 0 the favorite beat the line, below 0 the underdog did. Counted in
+    2-point bins: one row per bin, bin_start (the bin covers bin_start to
+    bin_start + 2, start included) and games. The mean miss, in points,
+    is in df.attrs["mean"].
+    """
+    miss = "sign(spread_line) * (result - spread_line)"
+    where = f"""FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL AND spread_line <> 0
+          AND game_type = ANY(:game_types)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi"""
+    params = _filters(game_types, seasons, weeks)
+    df = read_sql(engine, f"""
+        SELECT (floor(({miss}) / 2) * 2)::int AS bin_start, count(*) AS games
+        {where}
+        GROUP BY 1 ORDER BY 1
+        """, params)
+    mean = read_sql(engine, f"SELECT avg({miss}) AS mean {where}", params)["mean"].iloc[0]
+    df.attrs["mean"] = float(mean) if mean is not None else float("nan")
+    return df
 
 
 # Team covers: one row per team per game, pushes left out. The home team
@@ -327,7 +373,9 @@ def team_games(
 
 
 def team_cover_rate_by_season(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """Each team's cover rate in each season (screen 3, question 8).
 
@@ -344,7 +392,7 @@ def team_cover_rate_by_season(
         GROUP BY team, season
         ORDER BY team, season
         """,
-        _filters(game_types, ALL_SEASONS, ALL_WEEKS),
+        _filters(game_types, ALL_SEASONS, weeks),
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]
@@ -374,6 +422,7 @@ def situation_cover_rate(
     engine: sqlalchemy.Engine,
     game_types: tuple[str, ...] = ALL_GAME_TYPES,
     seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """How often the side each situation singles out covered the spread.
 
@@ -387,7 +436,7 @@ def situation_cover_rate(
     sides = "\n        UNION ALL\n".join(
         f"SELECT {i} AS ord, '{name}' AS situation, season, ({margin}) AS margin"
         f" FROM game WHERE {where} AND game_type = ANY(:game_types)"
-        " AND season = ANY(:seasons)"
+        " AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi"
         " AND result IS NOT NULL AND spread_line IS NOT NULL"
         for i, (name, where, margin) in enumerate(SITUATIONS)
     )
@@ -405,7 +454,7 @@ def situation_cover_rate(
         GROUP BY GROUPING SETS ((ord, situation, season), (ord, situation))
         ORDER BY season IS NULL, season, ord
         """,
-        {"game_types": list(game_types), "seasons": list(seasons)},
+        _filters(game_types, seasons, weeks),
     )
     df["season"] = df["season"].astype("Int64")
     df["season_label"] = [
@@ -519,6 +568,7 @@ ON_FIELD_SQL = """
         SELECT game_id, season, home_team, away_team, result
         FROM game
         WHERE result IS NOT NULL AND game_type = ANY(:game_types)
+          AND week BETWEEN :week_lo AND :week_hi
     ), real_plays AS (
         SELECT g.season, p.posteam, p.defteam, p.epa
         FROM play p JOIN games g USING (game_id)
@@ -566,7 +616,9 @@ ON_FIELD_SQL = """
 
 
 def team_on_field_by_season(
-    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """Each team's on-field measures and cover rate in each season (screen 4).
 
@@ -585,11 +637,11 @@ def team_on_field_by_season(
     for the rates), ordered by team then season.
     """
     measures = [column for column, _ in ON_FIELD_MEASURES]
-    df = read_sql(engine, ON_FIELD_SQL, {"game_types": list(game_types)})
+    df = read_sql(engine, ON_FIELD_SQL, _filters(game_types, ALL_SEASONS, weeks))
     df[measures] = df[measures].astype(float)  # SQL numerics arrive as Decimal
-    covers = team_cover_rate_by_season(engine, game_types)
-    df = df.merge(covers[["team", "season", "label", "cover_rate"]], on=["team", "season"])
-    return df[["team", "season", "label", *measures, "cover_rate"]].sort_values(
+    covers = team_cover_rate_by_season(engine, game_types, weeks)
+    df = df.merge(covers[["team", "season", "label", "games", "cover_rate"]], on=["team", "season"])
+    return df[["team", "season", "label", "games", *measures, "cover_rate"]].sort_values(
         ["team", "season"], ignore_index=True
     )
 

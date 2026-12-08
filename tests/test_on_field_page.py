@@ -78,10 +78,10 @@ def test_scatter_highlights_one_team_and_keeps_the_rest(engine):
     before = statistic(at)
     at.selectbox(key="team").set_value("DET").run()
     assert not at.exception, [e.value for e in at.exception]
-    rest, team = dots(chart(at, 0))
-    assert len(values(rest["x"])) == 124 and len(values(team["x"])) == 4
+    *rest, team = dots(chart(at, 0))  # the rest (full, then pale thin samples), then DET
+    assert sum(len(values(r["x"])) for r in rest) == 124 and len(values(team["x"])) == 4
     assert all(who.startswith("DET, ") for who in team["hovertext"])
-    assert rest["marker"]["color"] != team["marker"]["color"]
+    assert all(r["marker"]["color"] != team["marker"]["color"] for r in rest)
     assert statistic(at) == before, "highlighting a team leaves the statistic alone"
 
 
@@ -97,7 +97,7 @@ def test_carry_over_chart_matches_the_calculation(engine, games):
     for line in spec["data"]:
         expected = carried[carried["label"] == line["name"]]["correlation"]
         assert values(line["y"]) == pytest.approx(list(expected))
-        assert "through week 9" in line["x"][-1]
+        assert "wk 1–9" in line["x"][-1]
 
 
 def test_every_statistic_follows_game_type(engine):
@@ -120,3 +120,28 @@ def test_page_separates_correlation_from_prediction(engine):
     assert "same-season" in words.lower()
     assert "not tested" in words
     assert "does not justify launching the paid report today" in words
+
+
+
+def test_next_season_toggle_reconciles(engine):
+    """Next season: each dot pairs a team's measure with its cover rate the
+    season after; the correlation shown equals one computed here from the
+    metric function's rows."""
+    at = open_page()
+    at.radio(key="when").set_value("Next season").run()
+    assert not at.exception, [e.value for e in at.exception]
+    df = metrics.team_on_field_by_season(engine)
+    later = df[["team", "season", "cover_rate"]].assign(season=lambda d: d["season"] - 1)
+    both = df.drop(columns="cover_rate").merge(later, on=["team", "season"])
+    r = both["cover_rate"].corr(both["net_epa_per_play"])
+    shown = [m for m in at.metric if m.label == "Correlation with cover rate next season"]
+    assert len(shown) == 1 and shown[0].value == f"{r:.2f}".replace("-", "−") or         shown[0].value == f"{r:.2f}"
+    assert sum(len(values(t["x"])) for t in dots(chart(at, 0))) == len(both)
+
+
+def test_scatter_tooltip_gives_games_and_rank(engine):
+    """Every dot's tooltip adds its games and its rank that season."""
+    at = open_page()
+    for t in dots(chart(at, 0)):
+        for data in t["customdata"]:
+            assert " games · rank " in data[1], data
