@@ -526,3 +526,13 @@ def test_ac19_screen4_carryover(screen4):
             assert len(column) == 1, f"one column for {pair}: {list(table.columns)}"
             shown = rows.iloc[0][column[0]].replace("−", "-")
             assert shown.startswith(number), (measure, pair, shown)
+
+
+def test_ac20_screen4_2026_label(screen4):
+    """AC-20: wherever screen 4 shows 2026 (headlines, captions, tiles, table
+    headers), it reads '2026 (through week 9)'."""
+    text = screen4_words(screen4)
+    for table in screen4.dataframe:
+        text += " " + " ".join([str(c) for c in table.value.columns] + cells(table.value))
+    assert "2026 (through week 9)" in text
+    assert not re.search(r"2026(?! \(through week 9\))", text)
