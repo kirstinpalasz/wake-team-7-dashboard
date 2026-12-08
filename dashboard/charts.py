@@ -200,7 +200,13 @@ def scatter(
 ) -> go.Figure:
     """Two measures against each other: one accent dot per row."""
     fig = px.scatter(df, x=x, y=y, hover_name=name)
-    fig.update_traces(marker={"color": ACCENT, "size": 8, "opacity": 0.65})
+    # Hover text in the axis titles' plain words, never column names.
+    who = "<b>%{hovertext}</b><br>" if name else ""
+    fig.update_traces(
+        marker={"color": ACCENT, "size": 8, "opacity": 0.65},
+        hovertemplate=f"{who}{x_title}: %{{x:{_D3[x_kind]}}}<br>"
+        f"{y_title}: %{{y:{_D3[y_kind]}}}<extra></extra>",
+    )
     fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False)
     fig.update_yaxes(title=y_title, tickformat=_D3[y_kind], gridcolor="#ECEEF1")
     return _house(fig, height=380)
