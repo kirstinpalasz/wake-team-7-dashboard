@@ -580,3 +580,14 @@ def test_ac19_onfield_carryover_reconciles(engine):
                 {"f": row.from_season, "t": row.to_season},
             )
             assert row.correlation == pytest.approx(expected), (measure, row.pair_label)
+            teams = scalar(
+                engine,
+                ON_FIELD_SQL
+                + f"SELECT count(*) FROM team_seasons a"
+                " JOIN team_seasons b ON a.team = b.team"
+                " AND a.season = :f AND b.season = :t"
+                f" WHERE a.{column} IS NOT NULL AND b.{column} IS NOT NULL",
+                {"f": row.from_season, "t": row.to_season},
+            )
+            assert row.teams == teams, (measure, row.pair_label)
+        assert rows.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)", measure

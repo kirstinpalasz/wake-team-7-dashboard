@@ -487,6 +487,9 @@ def on_field_carry_over(
     name), label (on-screen name), from_season, to_season, pair_label,
     correlation, teams and small_sample.
 
+    When by_season is given, game_types is ignored: pass a by_season built
+    with the same game_types, or the figures will match the wrong filter.
+
     by_season: team_on_field_by_season's result, when the caller already has
     it, to save a second trip to the database.
     """
