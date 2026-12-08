@@ -12,6 +12,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from dashboard import verdict
+
 BRIEF = Path(__file__).parent / "briefs" / "stakeholder-email.md"
 
 st.set_page_config(page_title="Beat the Line", layout="wide")
@@ -21,6 +23,9 @@ def cover() -> None:
     """The cover page: no filters, tiles or charts (design.md, Cover)."""
     st.title("Beat the Line")
     st.markdown("Database: `endzone`")
+    verdict.show()
+    st.divider()
+    st.subheader("The question we were asked")
     # Two trailing spaces keep the brief's own line breaks (From, To, Subject).
     st.markdown(BRIEF.read_text(encoding="utf-8").replace("\n", "  \n"))
 
