@@ -51,16 +51,16 @@ def test_cover_carry_over_matches_sql(engine):
             SELECT season, away_team, -{H} FROM game WHERE {PLAYED}),
         r AS (SELECT season, team, avg((m > 0)::int)::float AS rate FROM t GROUP BY season, team)
         SELECT string_agg(to_char(c, 'FM990.00'), ', ' ORDER BY season),
-               count(*) FILTER (WHERE abs(c) >= 0.2) || ' of ' || count(*)
+               (array_agg(to_char(c, 'FM990.00') ORDER BY season DESC))[1]
         FROM (SELECT a.season, corr(a.rate, b.rate)::numeric AS c
               FROM r a JOIN r b ON b.team = a.team AND b.season = a.season + 1
               GROUP BY a.season) p"""
     from sqlalchemy import text
     with engine.connect() as conn:
-        rates, repeated = conn.execute(text(sql)).one()
+        rates, latest = conn.execute(text(sql)).one()
 
     at = open_app()
-    assert tiles(at)[2] == repeated
+    assert tiles(at)[2] == latest
     assert any(f"Carry-over: {rates} " in c.value for c in at.caption)
 
 
