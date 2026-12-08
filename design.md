@@ -19,7 +19,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 1 | Q1 and Q3: favorite cover rate by season, with the chance range | A hollow gray dot per season over a light green chance band, with a dashed "Coin flip" line at 50% | Shows at a glance whether any season is beyond chance |
 | 1 | Q13: favorite cover rate, weeks 1 to 9 | One sentence in the "How we weighted 2026*" note | Compares 2026 like with like without a second chart |
 | 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
-| 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
+| 2 | Q4 and Q6: the situations furthest from 50% | Dot and luck range, the three of six situations furthest from 50%, furthest at the top | Shows the strongest-looking patterns are still within luck |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
 | 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
 | 3 | Q8: every team in every season | Table, each season cell shaded on a red-to-green scale by its cover rate: red at 0%, white at 50%, green at 100% (light tints, dark text) | 32 teams to look up; the shading shows good and bad seasons at a glance |
@@ -117,8 +117,10 @@ TAKEAWAY: No game situation shows a pattern beyond chance.
 
 A. Furthest from 50%: non-division underdogs and indoor home      (Q4, Q6 - dot and luck range)
    teams, tied at 47.2%, both within luck
+   Chart: only the three of six furthest from 50%
    Note: picking the most extreme of six rates is a lenient test
-B. No situation leans the same way in all three full seasons      (Q5 - table)
+B. No situation leans the same way in all three full seasons      (Q5 - table, all six)
+   Caption adds, when true: Even the three furthest from 50% switch sides from season to season.
 ```
 
 #### 3. Which teams beat the market?

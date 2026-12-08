@@ -88,16 +88,15 @@ def chart_rates(at: AppTest) -> dict[str, float]:
 
 
 def test_ac7_screen2_situation_rates(screen2):
-    """AC-7: home team 49.7% (939); shorter rest 47.4% (365); underdog in
-    division games 52.1% (330) and non-division 47.2% (636); home indoors
-    47.2% (303) and outdoors 50.9% (636)."""
+    """AC-7, as screen 2 shows it since Issue #61 (locked test change
+    approved by Bryce Gilmore): the chart shows the three situations furthest
+    from 50%, underdog in non-division games 47.2% (636), home team indoors
+    47.2% (303) and team on shorter rest 47.4% (365), and the home team's
+    49.7% is on its tile. The season table still lists all six."""
     expected = {
-        "Home team (939 games)": 0.497,
-        "Team on shorter rest (365 games)": 0.474,
-        "Underdog, division games (330 games)": 0.521,
         "Underdog, non-division games (636 games)": 0.472,
         "Home team, indoors (303 games)": 0.472,
-        "Home team, outdoors (636 games)": 0.509,
+        "Team on shorter rest (365 games)": 0.474,
     }
     shown = chart_rates(screen2)
     assert set(shown) == set(expected)
@@ -105,6 +104,18 @@ def test_ac7_screen2_situation_rates(screen2):
         assert round(shown[label], 3) == rate, label
     home_tile = [m for m in screen2.metric if m.label == "Home team cover rate"][0]
     assert home_tile.value == "49.7%"
+
+
+def test_screen2_top_three_switch_sides(screen2):
+    """The table caption says even the three furthest from 50% switch sides
+    from season to season, and the table bears it out: each of them has a
+    full season above 50% and one below."""
+    caption = " ".join(c.value for c in screen2.caption)
+    assert "Even the three furthest from 50% switch sides from season to season." in caption
+    t = screen2.dataframe[0].value.set_index("Situation")
+    for name in ["Underdog, non-division games", "Home team, indoors", "Team on shorter rest"]:
+        rates = [float(t.loc[name, s].rstrip("%")) for s in ("2023", "2024", "2025")]
+        assert min(rates) < 50 < max(rates), name
 
 
 def test_ac9_screen2_same_lean_table(screen2):
