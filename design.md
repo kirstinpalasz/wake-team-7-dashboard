@@ -57,8 +57,9 @@ SIDEBAR: Game type (All games)
 
 TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains.
 
-[All seasons 51.1%] [2026 (through week 9) 51.5%] [2026 avg miss 9.49] [Outside luck range]
-[vs 50%: +1.1     ] [vs 2025 wks 1-9: -3.3      ] [vs 2025: -0.18    ] [0 of 4            ]
+[Favorite cover rate,    ] [Favorite cover rate,        ] [2026 avg miss 9.49] [Outside luck range]
+[all seasons 51.1%       ] [2026 (through week 9) 51.5% ] [vs 2025: -0.18    ] [0 of 4            ]
+[vs 50%: +1.1 (966 games)] [vs 2025 wks 1-9: -3.3       ]
 
 A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
 B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)

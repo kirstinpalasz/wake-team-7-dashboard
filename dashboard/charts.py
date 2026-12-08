@@ -26,6 +26,7 @@ NEUTRAL = "#B4BAC1"
 NEGATIVE = "#B23B3B"
 TEXT = "#1F2933"
 BAND = "#E3E6E9"  # the shaded luck range behind a rate
+DOT = "#6B7480"  # neutral gray for a dot, dark enough to read on the band
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
@@ -173,7 +174,7 @@ def dot_range(
     )
     fig.add_scatter(
         y=df[label], x=df[rate], mode="markers+text",
-        marker={"size": 14, "color": [ACCENT if i in focus else TEXT for i in df[label]]},
+        marker={"size": 14, "color": [ACCENT if i in focus else DOT for i in df[label]]},
         text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
         cliponaxis=False, hovertemplate="%{y}: %{x:.1%}<extra></extra>",
     )

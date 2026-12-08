@@ -89,6 +89,8 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
 
 game_types = filters.game_type()  # first in the sidebar; every loader takes it
 seasons, span = choose_seasons()
+games = filters.games_words(game_types)
+every_season = f"{metrics.ALL_SEASONS[0]} to {metrics.season_label(metrics.ALL_SEASONS[-1])}"
 teams = load_teams(game_types, seasons)  # highest cover rate first; follows the filter
 # The season-by-season figures below always keep every season.
 best, worst = teams.iloc[0], teams.iloc[-1]
@@ -125,7 +127,7 @@ charts.headline(
     f"{best['team']} covered most ({pct(best['cover_rate'])}), "
     f"{worst['team']} least ({pct(worst['cover_rate'])})",
     f"Share of its games each team covered the spread, {span}, "
-    "pushes left out. Each label gives the team's games.",
+    f"{games}, pushes left out. Each label gives the team's games.",
 )
 top = best["cover_rate"] * 1.2  # headroom for the value printed past each bar
 left, right = st.columns(2)
@@ -142,7 +144,7 @@ charts.headline(
     f"Carry-over stayed near zero: {rates}" if near_zero
     else f"Carry-over of team cover rate by pair of seasons: {rates}",
     "Carry-over: how closely the 32 teams' cover rates in one season line up with "
-    "the next (0 = no link, 1 = perfect link). Top 8: of the eight teams that "
+    f"the next (0 = no link, 1 = perfect link), {every_season}, {games}. Top 8: of the eight teams that "
     "covered most often in the first season, how many covered more than 50% in "
     "the next (ties for eighth all count). The pair ending in 2026 (through "
     "week 9) rests on eight or nine games per team.",
@@ -169,7 +171,7 @@ else:
     story = f"{move} from {start} to {end}"
 charts.headline(
     f"Team by team: {best['team']} {story}",
-    "Share of its games each team covered the spread in each season, pushes left "
-    "out; each team's games in that season are shown in parentheses.",
+    f"Share of its games each team covered the spread in each season, {every_season}, "
+    f"{games}, pushes left out; each team's games in that season are shown in parentheses.",
 )
 st.dataframe(season_table(by_season), hide_index=True, width="stretch", height="content")
