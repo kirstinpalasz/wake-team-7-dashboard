@@ -198,11 +198,14 @@ the chart with the team before building it, and add a row here.
 
 ### Color
 
-- One accent color, turf green (#1B6B3A), for what the headline is about; neutral gray for
+- The palette is Endzone Football's brand: Night (#0F1A14) for text, Chalk
+  (#F4F6F1) for the page and chart backgrounds, Oswald for headings and Inter
+  for everything else. The Endzone logo sits in the top-left corner.
+- One accent color, Endzone turf green (#1F7A4D), for what the headline is about; neutral gray for
   everything else; red only for a loss or a miss.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Flag yellow (#FFD100) appears only as the edge of the cover's banner.
+- Signal lime (#C8F031) appears only as the edge of the cover's banner, never behind or as text.
 - Nothing decorative on charts: no 3-D, no background images, gridlines only where
   reading a value needs them.
 
