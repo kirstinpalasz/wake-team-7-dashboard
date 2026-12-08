@@ -41,7 +41,7 @@ pages = [
     st.Page(cover, title="Home", url_path="cover", default=True),
     st.Page(
         "screens/accuracy.py",
-        title="Market Efficiencies",
+        title="Market Efficiency",
         url_path="accuracy",
     ),
     st.Page(
