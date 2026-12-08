@@ -84,7 +84,9 @@ def kpi_row(tiles: list[dict]) -> None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
             precision = _kind(tile["kind"], float(tile["value"]))
             if tile.get("pts") and tile["kind"] == "percent":
-                delta = f"{sign}{abs(float(tile['delta'])) * 100:.1f} pts"
+                shown = f"{abs(float(tile['delta'])) * 100:.1f}"
+                # A change that rounds to zero carries no sign: "0.0 pts", not "-0.0".
+                delta = f"{'' if float(shown) == 0 else sign}{shown} pts"
             else:
                 delta = sign + _PY[precision].format(abs(float(tile["delta"])))
                 if tile.get("pts"):
@@ -240,24 +242,13 @@ def dot_range(
     return _house(fig, height=max(240, 62 * len(df) + 60))
 
 
-def dot_pair_range(
-    df: pd.DataFrame,
-    label: str,
-    rate: str,
-    games: str,
-    early_rate: str,
-    early_games: str,
-    rate_name: str = "Full season",
-    early_name: str = "Weeks 1–9 only",
-) -> go.Figure:
-    """Two rates per row against chance: a hollow gray dot for the main rate
-    over a light green band (its 95% chance range, 50% +/- 1.96 x
-    sqrt(0.25 / games)), and a solid green dot for the second rate with a
-    thin line for its own chance range. Rows keep the order they arrive in,
-    first at the top; a bold dashed line marks 50%, the coin flip.
+def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) -> go.Figure:
+    """Rates against chance, with a legend: a hollow gray dot per row over a
+    light green band, its 95% chance range (50% +/- 1.96 x sqrt(0.25 /
+    games)). Rows keep the order they arrive in, first at the top; a bold
+    dashed line marks 50%, the coin flip. name is the dots' legend entry.
     """
     chance = 1.96 * (0.25 / df[games]) ** 0.5
-    early_chance = 1.96 * (0.25 / df[early_games]) ** 0.5
     fig = go.Figure()
     fig.add_bar(
         y=df[label], x=2 * chance, base=0.5 - chance, orientation="h", width=0.55,
@@ -267,31 +258,18 @@ def dot_pair_range(
         " (%{customdata[2]:,} games)<extra></extra>",
     )
     fig.add_scatter(
-        y=df[label], x=df[early_rate], mode="markers+text", name=early_name,
-        marker={"size": 12, "color": ACCENT},
-        error_x={"type": "data", "symmetric": False, "color": "rgba(31, 122, 77, 0.45)", "thickness": 1,
-                 "width": 4, "array": list(0.5 + early_chance - df[early_rate]),
-                 "arrayminus": list(df[early_rate] - (0.5 - early_chance))},
-        text=[fmt(v, "percent") for v in df[early_rate]], textposition="bottom center",
-        textfont={"color": ACCENT}, cliponaxis=False,
-        customdata=list(zip(df[early_games], 0.5 - early_chance, 0.5 + early_chance)),
-        hovertemplate=f"%{{y}}, {early_name.lower()}: %{{x:.1%}} (%{{customdata[0]:,}} games;"
-        " chance range %{customdata[1]:.1%} to %{customdata[2]:.1%})<extra></extra>",
-    )
-    fig.add_scatter(
-        y=df[label], x=df[rate], mode="markers+text", name=rate_name,
+        y=df[label], x=df[rate], mode="markers+text", name=name,
         marker={"size": 15, "symbol": "circle-open", "color": DOT, "line": {"width": 2.5}},
         text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
         textfont={"color": DOT}, cliponaxis=False,
-        hovertemplate=f"%{{y}}, {rate_name.lower()}: %{{x:.1%}}<extra></extra>",
+        hovertemplate="%{y}: %{x:.1%}<extra></extra>",
     )
     fig.add_vline(
         x=0.5, line={"color": TEXT, "width": 2.5, "dash": "dash"},
         annotation_text="Coin flip", annotation_position="top",
         annotation_font={"color": TEXT, "size": 13},
     )
-    reach = max(float(chance.max()), float(early_chance.max()),
-                float((df[[rate, early_rate]] - 0.5).abs().max().max())) + 0.02
+    reach = max(float(chance.max()), float((df[rate] - 0.5).abs().max())) + 0.02
     fig.update_xaxes(range=[0.5 - reach, 0.5 + reach], tickformat=".0%", showgrid=False, title=None)
     fig.update_yaxes(
         type="category", categoryorder="array",
