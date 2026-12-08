@@ -536,3 +536,70 @@ def test_ac20_screen4_2026_label(screen4):
         text += " " + " ".join([str(c) for c in table.value.columns] + cells(table.value))
     assert "2026 (through week 9)" in text
     assert not re.search(r"2026(?! \(through week 9\))", text)
+
+
+# --- Issue #21: Game type filter on all four screens -----------------------
+# The numbers themselves are reconciled to the database in test_metrics.py
+# (test_ac2_, test_ac12_); these tests check that each screen offers the
+# filter and shows the regular-season numbers once it is chosen.
+
+GAME_TYPE_CHOICES = ["All games", "Regular season only"]  # spec.md, Filters
+SCREENS_WITH_GAME_TYPE = [SCREEN1, SCREEN2, SCREEN3, SCREEN4]
+
+
+def game_type_filter(at: AppTest):
+    """The one Game type filter in the sidebar, drawn as a dropdown or as
+    radio buttons."""
+    found = [w for w in [*at.sidebar.selectbox, *at.sidebar.radio] if w.label == "Game type"]
+    assert len(found) == 1, "one Game type filter in the sidebar"
+    return found[0]
+
+
+def pick_game_type(path: Path, choice: str) -> AppTest:
+    """Open a screen, choose `choice` under Game type, and rerun it."""
+    at = AppTest.from_file(str(path), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    game_type_filter(at).set_value(choice).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+@pytest.mark.parametrize("path", SCREENS_WITH_GAME_TYPE, ids=lambda p: p.stem)
+def test_game_type_filter_on_every_screen(engine, path):
+    """Spec, Filters: screens 1 to 4 each offer Game type in the sidebar,
+    All games (the default) or Regular season only, and the screen redraws
+    without error when Regular season only is chosen."""
+    at = AppTest.from_file(str(path), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    found = game_type_filter(at)
+    assert list(found.options) == GAME_TYPE_CHOICES
+    assert found.value == "All games"
+    found.set_value("Regular season only").run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_ac2_screen1_regular_season_cover_rates(engine):
+    """AC-2: given Regular season only, chart A on screen 1 reads 53.1% for
+    2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and 51.5%
+    for 2026 (through week 9) (130)."""
+    at = pick_game_type(SCREEN1, "Regular season only")
+    dots, _ = screen1_charts(at)
+    assert len(dots) == 2, "two dot-and-luck-range charts: by season (A), then weeks 1 to 9 (B)"
+    check_rates(season_rows(dots[0]), [
+        ("2023", 258, 0.531), ("2024", 268, 0.534), ("2025", 271, 0.483),
+        ("2026 (through week 9)", 130, 0.515),
+    ])
+
+
+def test_ac12_screen3_regular_season_top_team(engine):
+    """AC-12: given Regular season only and all seasons, screen 3's best
+    chart and Best tile put PIT on top at 62.1% (58 games)."""
+    at = pick_game_type(SCREEN3, "Regular season only")
+    best = bar_charts(at)[0]
+    leader = max(best, key=best.get)
+    assert leader == "PIT (58 games)"
+    assert round(best[leader], 3) == 0.621
+    best_tile = tile(at, "Best")
+    assert "PIT" in best_tile.label and best_tile.value == "62.1%"

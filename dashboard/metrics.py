@@ -37,6 +37,16 @@ ALL_GAME_TYPES = ("REG", "WC", "DIV", "CON", "SB")
 ALL_SEASONS = (2023, 2024, 2025, 2026)
 
 
+def game_types_for(choice: str) -> tuple[str, ...]:
+    """The game types a Game type filter choice keeps (spec.md, Filters).
+
+    "All games" keeps every game type the spec counts (ALL_GAME_TYPES);
+    "Regular season only" keeps game_type 'REG'. Every screen passes the
+    result to its metric functions as `game_types`.
+    """
+    raise NotImplementedError("Issue #21")
+
+
 def season_label(season: int) -> str:
     """How a season reads on screen; 2026 is a half-season and says so."""
     return "2026 (through week 9)" if season == 2026 else str(season)

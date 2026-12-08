@@ -591,3 +591,79 @@ def test_ac19_onfield_carryover_reconciles(engine):
             )
             assert row.teams == teams, (measure, row.pair_label)
         assert rows.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)", measure
+
+
+# --- Issue #21: Game type filter on all four screens -----------------------
+
+REGULAR_ONLY = "Regular season only"
+
+
+def independent_regular_season_covers(engine, season: int) -> tuple[int, int]:
+    """(covers, games) for one season's regular-season games only, read
+    straight off the game table with the sign rule (pushes left out)."""
+    where = "WHERE season = :s AND game_type = 'REG' AND result <> spread_line"
+    covers = scalar(
+        engine,
+        "SELECT count(*) FROM game " + where
+        + " AND sign(spread_line) * (result - spread_line) > 0",
+        {"s": season},
+    )
+    games = scalar(engine, "SELECT count(*) FROM game " + where, {"s": season})
+    return covers, games
+
+
+def test_ac2_regular_season_cover_rates(engine):
+    """AC-2: given Regular season only, the favorite cover rate reads 53.1%
+    for 2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and
+    51.5% for 2026 (through week 9) (130); each equals the independent SQL
+    answer."""
+    fav = metrics.favorite_cover_rate(
+        engine, metrics.game_types_for(REGULAR_ONLY)
+    ).set_index("season")
+    expected = {2023: (0.531, 258), 2024: (0.534, 268), 2025: (0.483, 271), 2026: (0.515, 130)}
+    assert list(fav.index) == SEASONS
+    for season, (rate, games) in expected.items():
+        row = fav.loc[season]
+        assert row["games"] == games
+        assert round(row["cover_rate"], 3) == rate
+        covers, n = independent_regular_season_covers(engine, season)
+        assert (row["covers"], row["games"]) == (covers, n)
+        assert row["cover_rate"] == pytest.approx(covers / n)
+
+
+def test_ac12_regular_season_top_team(engine):
+    """AC-12: given Regular season only and all seasons, the team that
+    covered most often is PIT at 62.1% (58 games); the independent SQL,
+    which counts each team's games straight off the game table, agrees."""
+    teams = metrics.team_cover_rate(
+        engine, game_types=metrics.game_types_for(REGULAR_ONLY)
+    )
+    assert len(teams) == 32
+    top = teams.sort_values("cover_rate", ascending=False).iloc[0]
+    assert top["team"] == "PIT"
+    assert top["games"] == 58
+    assert round(top["cover_rate"], 3) == 0.621
+
+    independent_top = scalar(
+        engine,
+        "SELECT t.team FROM (SELECT DISTINCT home_team AS team FROM game) t"
+        " JOIN game g ON t.team IN (g.home_team, g.away_team)"
+        " WHERE g.game_type = 'REG' AND g.result <> g.spread_line"
+        " GROUP BY t.team"
+        " ORDER BY avg(CASE WHEN (g.home_team = t.team AND g.result > g.spread_line)"
+        "   OR (g.away_team = t.team AND g.result < g.spread_line) THEN 1.0 ELSE 0 END) DESC"
+        " LIMIT 1",
+    )
+    assert independent_top == "PIT"
+    games = scalar(
+        engine,
+        "SELECT count(*) FROM game WHERE 'PIT' IN (home_team, away_team)"
+        " AND game_type = 'REG' AND result <> spread_line",
+    )
+    covers = scalar(
+        engine,
+        "SELECT count(*) FROM game WHERE game_type = 'REG' AND result <> spread_line"
+        " AND ((home_team = 'PIT' AND result > spread_line)"
+        "   OR (away_team = 'PIT' AND result < spread_line))",
+    )
+    assert (top["covers"], top["games"]) == (covers, games)
