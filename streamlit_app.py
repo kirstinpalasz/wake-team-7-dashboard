@@ -42,5 +42,10 @@ pages = [
         title="3. Which teams beat the market?",
         url_path="teams",
     ),
+    st.Page(
+        "screens/on_field.py",
+        title="4. What explains it on the field?",
+        url_path="on-field",
+    ),
 ]
 st.navigation(pages).run()
