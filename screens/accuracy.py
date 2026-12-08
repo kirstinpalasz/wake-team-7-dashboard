@@ -19,18 +19,18 @@ LATEST, BEFORE = metrics.ALL_SEASONS[-1], metrics.ALL_SEASONS[-2]
 # opened on every run, outside the cache, so a missing password always shows
 # its message; the leading underscore keeps the engine out of the cache key.
 @st.cache_data(ttl=600)
-def load_cover_rates(_engine) -> pd.DataFrame:
-    return metrics.favorite_cover_rate(_engine)
+def load_cover_rates(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.favorite_cover_rate(_engine, game_types)
 
 
 @st.cache_data(ttl=600)
-def load_weeks_1_9(_engine) -> pd.DataFrame:
-    return metrics.weeks_1_9_cover_rate(_engine)
+def load_weeks_1_9(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.weeks_1_9_cover_rate(_engine, game_types)
 
 
 @st.cache_data(ttl=600)
-def load_miss(_engine) -> pd.DataFrame:
-    return metrics.average_miss(_engine)
+def load_miss(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.average_miss(_engine, game_types)
 
 
 def pct(rate: float) -> str:
@@ -59,10 +59,15 @@ def row_of(df: pd.DataFrame, season: int) -> pd.Series:
     return df[df["season"] == season].iloc[0]
 
 
+# Game type sits first in the sidebar (design.md); every loader below takes
+# its answer, so each choice is cached separately.
+game_types = metrics.game_types_for(
+    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
+)
 engine = db.get_engine()
-rates = load_cover_rates(engine)
-early = load_weeks_1_9(engine)
-miss = load_miss(engine)
+rates = load_cover_rates(engine, game_types)
+early = load_weeks_1_9(engine, game_types)
+miss = load_miss(engine, game_types)
 
 rates_out = outside_luck(rates)
 early_out = outside_luck(early)

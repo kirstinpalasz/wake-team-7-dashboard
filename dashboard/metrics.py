@@ -35,6 +35,11 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
 ALL_GAME_TYPES = ("REG", "WC", "DIV", "CON", "SB")
 # Every season the spec counts; 2026 runs through week 9.
 ALL_SEASONS = (2023, 2024, 2025, 2026)
+# The Game type filter's choices, in the order shown, and what each keeps.
+GAME_TYPE_CHOICES = {
+    "All games": ALL_GAME_TYPES,
+    "Regular season only": ("REG",),
+}
 
 
 def game_types_for(choice: str) -> tuple[str, ...]:
@@ -44,7 +49,7 @@ def game_types_for(choice: str) -> tuple[str, ...]:
     "Regular season only" keeps game_type 'REG'. Every screen passes the
     result to its metric functions as `game_types`.
     """
-    raise NotImplementedError("Issue #21")
+    return GAME_TYPE_CHOICES[choice]
 
 
 def season_label(season: int) -> str:

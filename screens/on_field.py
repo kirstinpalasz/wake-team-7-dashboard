@@ -19,8 +19,8 @@ WEAK = 0.2
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_by_season() -> pd.DataFrame:
-    return metrics.team_on_field_by_season(db.get_engine())
+def load_by_season(game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.team_on_field_by_season(db.get_engine(), game_types)
 
 
 def corr(value: float) -> str:
@@ -40,7 +40,12 @@ def link_chart(by_season: pd.DataFrame, column: str, title: str, kind: str):
                           y_title="Cover rate", x_kind=kind, name="who")
 
 
-by_season = load_by_season()
+# Game type sits first in the sidebar (design.md); every loader below takes
+# its answer, so each choice is cached separately.
+game_types = metrics.game_types_for(
+    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
+)
+by_season = load_by_season(game_types)
 engine = db.get_engine()
 links = metrics.cover_rate_links(engine, by_season=by_season).set_index("measure")
 carried = metrics.on_field_carry_over(engine, by_season=by_season)

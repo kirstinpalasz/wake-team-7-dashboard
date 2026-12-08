@@ -33,8 +33,10 @@ FULL_SEASONS = [2023, 2024, 2025]
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_situations(seasons: tuple[int, ...] = metrics.ALL_SEASONS) -> pd.DataFrame:
-    return metrics.situation_cover_rate(db.get_engine(), seasons=seasons)
+def load_situations(
+    game_types: tuple[str, ...], seasons: tuple[int, ...] = metrics.ALL_SEASONS
+) -> pd.DataFrame:
+    return metrics.situation_cover_rate(db.get_engine(), game_types, seasons)
 
 
 def choose_seasons() -> tuple[tuple[int, ...], str]:
@@ -69,9 +71,14 @@ def lean_table(sit: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# Game type sits first in the sidebar (design.md); every loader below takes
+# its answer, so each choice is cached separately.
+game_types = metrics.game_types_for(
+    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
+)
 seasons, span = choose_seasons()
-sit = load_situations()  # every season: the season-by-season table keeps them all
-chosen = load_situations(seasons)  # the all-seasons figures follow the filter
+sit = load_situations(game_types)  # every season: the season-by-season table keeps them all
+chosen = load_situations(game_types, seasons)  # the all-seasons figures follow the filter
 overall = chosen[chosen["season"].isna()].copy()
 overall["gap"] = (overall["cover_rate"] - 0.5).abs()
 overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
