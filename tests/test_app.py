@@ -116,7 +116,10 @@ def test_ac9_screen2_same_lean_table(screen2):
         "Home team", "Team on shorter rest", "Underdog, division games",
         "Underdog, non-division games", "Home team, indoors", "Home team, outdoors",
     ]
-    assert (t["Same side all three seasons?"] == "No").all()
+    assert list(t.columns) == ["Situation", "2023", "2024", "2025"]
+    for _, row in t.iterrows():
+        rates = [float(row[s].rstrip("%")) for s in ("2023", "2024", "2025")]
+        assert min(rates) <= 50 <= max(rates), f"{row['Situation']} leans one way"
     rest = t[t["Situation"] == "Team on shorter rest"].iloc[0]
     assert (rest["2023"], rest["2024"], rest["2025"]) == ("48.0%", "56.0%", "45.5%")
     tile = [m for m in screen2.metric if m.label == "Same lean in all three full seasons"][0]
