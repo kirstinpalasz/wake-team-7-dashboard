@@ -8,6 +8,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from dashboard import charts
+from tests.conftest import scalar
 
 ROOT = Path(__file__).resolve().parent.parent
 BRIEF = ROOT / "briefs" / "stakeholder-email.md"
@@ -336,7 +337,7 @@ SCREEN1 = ROOT / "screens" / "accuracy.py"
 # "2026*" with a footnote, and draws the full-season and weeks 1 to 9 rates in
 # one chart. The numbers checked below are unchanged.
 SEASONS = ["2023", "2024", "2025", "2026*"]
-FULL, EARLY = "Full season", "Weeks 1–9 only"  # the chart's two dots, by legend name
+FULL = "Favorite cover rate"  # the chart's dots, by legend name
 
 
 @pytest.fixture(scope="module")
@@ -453,16 +454,77 @@ def test_ac20_screen1_2026_label(screen1):
 
 
 def test_ac22_screen1_weeks_1_9(screen1):
-    """AC-22: the weeks 1 to 9 favorite cover rate reads 53.9% for 2023 (128
-    games), 53.7% for 2024 (136), 54.8% for 2025 (135) and 51.5% for 2026
-    (through week 9) (130). The weeks 1 to 9 dots of the range chart, at the
-    default game type."""
-    dots, _ = screen1_charts(screen1)
-    assert len(dots) == 1, "one range chart: full season and weeks 1 to 9 together"
-    check_rates(season_rows(dots[0], EARLY), [
-        ("2023", 128, 0.539), ("2024", 136, 0.537), ("2025", 135, 0.548),
-        ("2026*", 130, 0.515),
-    ])
+    """AC-22 and AC-23, as screen 1 answers question 13 since Issue #56 (locked
+    test change approved by Bryce Gilmore): the "How we weighted 2026*" note
+    compares 2026* over weeks 1 to 9 (51.5%) with 2023 to 2025 over the same
+    weeks (53.7% to 54.8%), every season inside its chance range."""
+    note = weighting_note(screen1)
+    assert "over weeks 1–9, 2026* (51.5%)" in note, note
+    assert "2023–2025 (53.7% to 54.8%)" in note, note
+    assert "every season is inside its chance range" in note, note
+
+
+# --- Issue #56: the 2026* weighting note and the 2026* tile -----------------
+
+GAMES_SQL = """
+    FROM game
+    WHERE result IS NOT NULL AND spread_line IS NOT NULL AND result <> spread_line
+      AND game_type = ANY(:game_types) AND season BETWEEN 2023 AND 2026
+"""
+COVERED = ("((spread_line > 0 AND result > spread_line)"
+           " OR (spread_line < 0 AND result < spread_line))")
+CHOICES = {"All games": ["REG", "WC", "DIV", "CON", "SB"], "Regular season only": ["REG"]}
+
+
+def weighting_note(at: AppTest) -> str:
+    """The text under "How we weighted 2026*"."""
+    assert any("How we weighted 2026*" in m.value for m in at.markdown)
+    found = [c.value for c in at.caption if "of the overall cover rate" in c.value]
+    assert len(found) == 1, [c.value for c in at.caption]
+    return found[0]
+
+
+def screen1_at(choice: str) -> AppTest:
+    if choice == "All games":
+        at = AppTest.from_file(str(SCREEN1), default_timeout=60)
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+        return at
+    return pick_game_type(SCREEN1, choice)
+
+
+@pytest.mark.parametrize("choice", list(CHOICES))
+def test_screen1_2026_weight_reconciles(engine, choice):
+    """The note's games and share: 2026* has 130 of 966 games (about 13%)
+    with all games, 130 of 927 (about 14%) with regular season only, each
+    counted here by independent SQL."""
+    params = {"game_types": CHOICES[choice]}
+    latest = scalar(engine, "SELECT count(*) FILTER (WHERE season = 2026)" + GAMES_SQL, params)
+    total = scalar(engine, "SELECT count(*)" + GAMES_SQL, params)
+    note = weighting_note(screen1_at(choice))
+    assert note.startswith(
+        f"2026* has {latest} of {total:,} games, so it counts for about "
+        f"{latest / total:.0%} of the overall cover rate, weighted by games."
+    ), note
+
+
+@pytest.mark.parametrize("choice", list(CHOICES))
+def test_screen1_2026_tile_vs_2023_2025_reconciles(engine, choice):
+    """The 2026* tile compares its rate with the 2023 to 2025 cover rate,
+    weighted by games, in points: both computed here by independent SQL."""
+    params = {"game_types": CHOICES[choice]}
+    rate = scalar(engine, f"SELECT avg(CASE WHEN {COVERED} THEN 1.0 ELSE 0 END)"
+                  + GAMES_SQL + " AND season = 2026", params)
+    before = scalar(engine, f"SELECT avg(CASE WHEN {COVERED} THEN 1.0 ELSE 0 END)"
+                    + GAMES_SQL + " AND season < 2026", params)
+    change = float(rate) - float(before)
+    at = screen1_at(choice)
+    found = [m for m in at.metric if m.label == "Favorites cover (2026*)"]
+    assert len(found) == 1, [m.label for m in at.metric]
+    assert found[0].value == f"{float(rate):.1%}"
+    shown = f"{abs(change) * 100:.1f}"
+    sign = "" if float(shown) == 0 else "+" if change > 0 else "-"
+    assert found[0].delta == f"{sign}{shown} pts vs 2023–25 avg"
 
 
 # --- Issue #20: screen 4, What explains it on the field? -------------------

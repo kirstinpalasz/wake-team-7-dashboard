@@ -16,7 +16,8 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 | Screen | Question | Chart | Why |
 |---|---|---|---|
-| 1 | Q1, Q3 and Q13: favorite cover rate by season, full season and weeks 1 to 9, with the chance range | Two dots per row (hollow gray full season, solid green weeks 1 to 9) over a light green chance band, one row per season, with a dashed "Coin flip" line at 50% | Shows at a glance whether any season is beyond chance, and compares 2026 like with like in the same rows |
+| 1 | Q1 and Q3: favorite cover rate by season, with the chance range | A hollow gray dot per season over a light green chance band, with a dashed "Coin flip" line at 50% | Shows at a glance whether any season is beyond chance |
+| 1 | Q13: favorite cover rate, weeks 1 to 9 | One sentence in the "How we weighted 2026*" note | Compares 2026 like with like without a second chart |
 | 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
 | 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
@@ -29,7 +30,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 | Screen | Headline number tiles (comparison) |
 |---|---|
-| 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs 2025 weeks 1 to 9, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
+| 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs the 2023–2025 rate weighted by games, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
@@ -84,12 +85,15 @@ TAKEAWAY: No season's favorite cover rate is further from 50% than chance explai
 
 [Favorites cover       ] [Favorites cover (2026*)  ] [Avg miss, 2026* (pts)] [Seasons outside     ]
 [(all seasons) 51.1%   ] [51.5%                    ] [9.49                 ] [chance range 0 of 4 ]  (green)
-[+1.1 pts vs 50%       ] [-3.3 pts vs 2025 wks 1–9 ] [-0.18 pts vs 2025    ]
+[+1.1 pts vs 50%       ] [+0.5 pts vs 2023–25 avg  ] [-0.18 pts vs 2025    ]
 Game type: (o) All games  ( ) Regular season only
    --- everything above is visible without scrolling at 1280x720 ---
 
-A. Every season lands inside the chance range, even comparing only weeks 1–9.
-   (Q1, Q3, Q13 - two dots per season over the chance band, "Coin flip" at 50%)
+A. Every season lands inside the chance range.
+   (Q1, Q3 - a dot per season over the chance band, "Coin flip" at 50%)
+How we weighted 2026*: 2026* has 130 of 966 games, so it counts for about 13% of
+   the overall cover rate, weighted by games. Its wider chance band shows it is
+   less certain than a full season. Compared like for like over weeks 1–9, ... (Q13)
 B. Lines miss by about 10 points a game, but not in any consistent direction.
    (Q2 - line from zero, half height, every point labeled)
 

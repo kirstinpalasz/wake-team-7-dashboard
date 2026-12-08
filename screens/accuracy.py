@@ -1,12 +1,13 @@
 """Screen 1: Market Efficiency  (design.md, section 1)
 
 An eyebrow naming the question, the opening sentence, a "So what" card, four
-headline tiles and the Game type choice, all above the fold. Then one chart
-with a row per season, the full-season and weeks 1 to 9 favorite cover rates
-against the range chance would produce, and the average miss as a line from
-zero. Numbers come from metrics.favorite_cover_rate,
-metrics.weeks_1_9_cover_rate and metrics.average_miss; this page only
-arranges them. On this page 2026 reads "2026*", explained in a footnote.
+headline tiles and the Game type choice, all above the fold. Then the
+favorite cover rate by season against the range chance would produce, a
+note on how much 2026* weighs (which also answers question 13, weeks 1 to 9
+like for like), and the average miss as a line from zero. Numbers come from
+metrics.favorite_cover_rate, metrics.weeks_1_9_cover_rate and
+metrics.average_miss; this page only arranges them. On this page 2026 reads
+"2026*", explained in a footnote.
 """
 
 import pandas as pd
@@ -49,10 +50,6 @@ def pct(rate: float) -> str:
     return charts.fmt(rate, "percent")
 
 
-def pts(miss: float) -> str:
-    return charts.fmt(miss, "points")
-
-
 def outside_chance(df: pd.DataFrame) -> pd.Series:
     """True for each season whose rate falls outside its chance range."""
     return (df["cover_rate"] < df["luck_low"]) | (df["cover_rate"] > df["luck_high"])
@@ -62,16 +59,23 @@ def row_of(df: pd.DataFrame, year: int) -> pd.Series:
     return df[df["season"] == year].iloc[0]
 
 
-def season_rows(rates: pd.DataFrame, early: pd.DataFrame) -> pd.DataFrame:
-    """One row per season with both rates, labeled with the games behind
-    each: "2023 (271 games; 128 in wks 1–9)", or "2026* (130 games)" when
-    the two are the same games."""
-    both = rates.merge(early, on="season", suffixes=("", "_early"))
-    both["row"] = [
-        f"{season(y)} ({g:,} games)" if g == e else f"{season(y)} ({g:,} games; {e:,} in wks 1–9)"
-        for y, g, e in zip(both["season"], both["games"], both["games_early"])
-    ]
-    return both
+def with_games(df: pd.DataFrame) -> pd.DataFrame:
+    """Each season's label with its game count, as "2023 (271 games)"."""
+    return df.assign(row=[f"{season(y)} ({g:,} games)" for y, g in zip(df["season"], df["games"])])
+
+
+def weeks_1_9_sentence(early: pd.DataFrame) -> str:
+    """Question 13 in one sentence: the latest season over weeks 1 to 9
+    against the earlier seasons over the same weeks."""
+    latest = row_of(early, LATEST)["cover_rate"]
+    earlier = early[early["season"] < LATEST]["cover_rate"]
+    low, high = earlier.min(), earlier.max()
+    place = "below" if latest < low else "above" if latest > high else "within"
+    out = int(outside_chance(early).sum())
+    inside = ("every season is inside its chance range" if out == 0
+              else f"{out} of {len(early)} seasons fall outside their chance range")
+    return (f"Compared like for like over weeks 1–9, {season(LATEST)} ({pct(latest)}) sits "
+            f"{place} {metrics.ALL_SEASONS[0]}–{BEFORE} ({pct(low)} to {pct(high)}), and {inside}.")
 
 
 # Everything down to the tiles is drawn after the data loads, but sits above
@@ -84,10 +88,12 @@ early = load_weeks_1_9(engine, game_types)
 miss = load_miss(engine, game_types).assign(label=lambda d: d["season"].map(season))
 
 rates_out = int(outside_chance(rates).sum())
-early_out = int(outside_chance(early).sum())
 all_rate = rates["covers"].sum() / rates["games"].sum()
 period = f"{metrics.ALL_SEASONS[0]} to {season(LATEST)}, {filters.games_words(game_types)}"
-latest_early, before_early = row_of(early, LATEST), row_of(early, BEFORE)
+latest = row_of(rates, LATEST)
+earlier = rates[rates["season"] < LATEST]
+earlier_rate = earlier["covers"].sum() / earlier["games"].sum()  # weighted by games
+earlier_span = f"{metrics.ALL_SEASONS[0]}–{str(BEFORE)[-2:]}"  # "2023–25"
 latest_miss, before_miss = row_of(miss, LATEST), row_of(miss, BEFORE)
 
 with top:
@@ -113,12 +119,13 @@ with top:
          "help": f"Share of all {rates['games'].sum():,} games, {period}, in which the "
                  "betting favorite covered the spread (pushes left out), against the 50% "
                  "a perfectly priced line would give."},
-        {"label": f"Favorites cover ({season(LATEST)})", "value": latest_early["cover_rate"],
-         "kind": "percent", "delta": latest_early["cover_rate"] - before_early["cover_rate"],
-         "versus": f"vs {BEFORE} wks 1–9", "pts": True, "neutral": True,
-         "help": f"Favorite cover rate over weeks 1 to 9 of {LATEST} "
-                 f"({latest_early['games']:,} games), against weeks 1 to 9 of {BEFORE}, "
-                 "so the half-season is compared like with like."},
+        {"label": f"Favorites cover ({season(LATEST)})", "value": latest["cover_rate"],
+         "kind": "percent", "delta": latest["cover_rate"] - earlier_rate,
+         "versus": f"vs {earlier_span} avg", "pts": True, "neutral": True,
+         "help": f"Favorite cover rate over the {latest['games']:,} games of {LATEST} so "
+                 f"far (weeks 1 to 9), against {metrics.ALL_SEASONS[0]} to {BEFORE} "
+                 f"together ({pct(earlier_rate)}, {earlier['games'].sum():,} games, "
+                 "weighted by games)."},
         {"label": f"Avg miss, {season(LATEST)} (pts)", "value": latest_miss["average_miss"],
          "kind": "points", "delta": latest_miss["average_miss"] - before_miss["average_miss"],
          "versus": f"vs {BEFORE}", "pts": True, "neutral": True,
@@ -130,24 +137,24 @@ with top:
                  "would land in 95% of the time with that many games."},
     ])
 
-# A. Full season and weeks 1 to 9 together, one row per season.
-if rates_out == 0 and early_out == 0:
-    range_headline = "Every season lands inside the chance range, even comparing only weeks 1–9."
-else:
-    range_headline = (
-        f"{rates_out} of {len(rates)} full seasons and {early_out} of {len(early)} "
-        "weeks 1–9 stretches land outside the chance range."
-    )
+# A. Favorite cover rate by season, against chance.
 charts.headline(
-    range_headline,
-    f"Share of games the favorite covered, {period}, pushes left out; weeks 1–9 is the "
-    f"apples-to-apples comparison for {season(LATEST)}, and {season(LATEST)}'s band is "
-    "wider because it has fewer games (the thin green line is the weeks 1–9 dot's own "
-    "chance range).",
+    "Every season lands inside the chance range." if rates_out == 0
+    else f"{rates_out} of {len(rates)} seasons land outside the chance range.",
+    f"Share of games the favorite covered, {period}, pushes left out. Shaded band: where "
+    "a 50% market would land 95% of the time with that many games; "
+    f"{season(LATEST)}'s band is wider because it has fewer games.",
 )
-charts.show(charts.dot_pair_range(
-    season_rows(rates, early), "row", "cover_rate", "games", "cover_rate_early", "games_early",
-))
+charts.show(charts.chance_dots(with_games(rates), "row", "cover_rate", "games",
+                               name="Favorite cover rate"))
+
+st.markdown(f"**How we weighted {season(LATEST)}**")
+st.caption(
+    f"{season(LATEST)} has {latest['games']:,} of {rates['games'].sum():,} games, so it "
+    f"counts for about {latest['games'] / rates['games'].sum():.0%} of the overall cover "
+    "rate, weighted by games. Its wider chance band shows it is less certain than a full "
+    f"season. {weeks_1_9_sentence(early)}"
+)
 
 # B. Average miss.
 typical = round(float(miss["average_miss"].mean()))
