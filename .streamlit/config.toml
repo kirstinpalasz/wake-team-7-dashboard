@@ -1,10 +1,13 @@
-# The dashboard's theme. primaryColor matches ACCENT in dashboard/charts.py;
-# change the two together, and the rule in design.md with them. The look
-# is the team's to change in Make it yours.
+# The dashboard's theme: Endzone Football's brand colors and fonts
+# (Night #0F1A14, Turf #1F7A4D, Signal #C8F031, Chalk #F4F6F1; Oswald and
+# Inter). primaryColor matches ACCENT in dashboard/charts.py and
+# backgroundColor matches CHALK there; change them together, and the rule in
+# design.md with them. The look is the team's to change in Make it yours.
 [theme]
 base = "light"
-primaryColor = "#1B6B3A"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F6F8"
-textColor = "#1F2933"
-font = "sans serif"
+primaryColor = "#1F7A4D"
+backgroundColor = "#F4F6F1"
+secondaryBackgroundColor = "#E6EBE2"
+textColor = "#0F1A14"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap, sans-serif"
+headingFont = "Oswald:https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap, sans-serif"

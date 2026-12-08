@@ -20,11 +20,13 @@ import streamlit as st
 
 # The accent marks what the headline is about; everything else is neutral.
 # Red is kept for a loss or a miss. The accent matches primaryColor in
-# .streamlit/config.toml.
-ACCENT = "#1B6B3A"
+# .streamlit/config.toml. Colors are Endzone Football's: Turf for the accent,
+# Night for text, Chalk behind the charts.
+ACCENT = "#1F7A4D"
 NEUTRAL = "#B4BAC1"
 NEGATIVE = "#B23B3B"
-TEXT = "#1F2933"
+TEXT = "#0F1A14"
+CHALK = "#F4F6F1"
 BAND = "#E3E6E9"  # the shaded luck range behind a rate
 DOT = "#6B7480"  # neutral gray for a dot, dark enough to read on the band
 
@@ -227,8 +229,8 @@ def _house(fig: go.Figure, height: int) -> go.Figure:
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 60, "t": 10, "b": 0},
-        plot_bgcolor="white",
-        paper_bgcolor="white",
+        plot_bgcolor=CHALK,
+        paper_bgcolor=CHALK,
         font={"color": TEXT, "size": 14},
         showlegend=False,
     )

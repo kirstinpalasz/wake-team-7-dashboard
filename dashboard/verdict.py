@@ -5,11 +5,11 @@ import streamlit as st
 from dashboard import charts, db, metrics
 
 
-# Referee's Review banner: turf green with a penalty-flag yellow edge. Dark
-# text never sits on the yellow, and the words carry the meaning, not color.
+# Referee's Review banner: Endzone turf green with a Signal lime edge. No text
+# ever sits on the lime, and the words carry the meaning, not color.
 BANNER = (
     f'<div style="background:{charts.ACCENT};color:#FFFFFF;padding:0.6rem 1rem;'
-    'border-left:0.8rem solid #FFD100;border-radius:0.3rem;font-weight:700;'
+    'border-left:0.8rem solid #C8F031;border-radius:0.3rem;font-weight:700;'
     'letter-spacing:0.08em">AFTER FURTHER REVIEW &middot; THE RULING ON '
     '"BEAT THE LINE"</div>'
 )

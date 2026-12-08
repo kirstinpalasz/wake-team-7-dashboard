@@ -14,9 +14,16 @@ import streamlit as st
 
 from dashboard import verdict
 
-BRIEF = Path(__file__).parent / "briefs" / "stakeholder-email.md"
+ROOT = Path(__file__).parent
+BRIEF = ROOT / "briefs" / "stakeholder-email.md"
 
-st.set_page_config(page_title="Beat the Line", layout="wide")
+st.set_page_config(
+    page_title="Beat the Line",
+    page_icon=str(ROOT / "assets" / "endzone_mark.png"),
+    layout="wide",
+)
+# Endzone Football's logo, from its brand sheet, in the top-left corner.
+st.logo(str(ROOT / "assets" / "endzone_logo.png"), size="large")
 
 
 def cover() -> None:
@@ -31,26 +38,26 @@ def cover() -> None:
 
 
 pages = [
-    st.Page(cover, title="Cover", url_path="cover", default=True),
+    st.Page(cover, title="Home", url_path="cover", default=True),
     st.Page(
         "screens/accuracy.py",
-        title="1. How accurate is the market?",
+        title="Market Efficiencies",
         url_path="accuracy",
     ),
     st.Page(
         "screens/situations.py",
-        title="2. Where does the market get it wrong?",
+        title="Opportunities for Bettors",
         url_path="situations",
     ),
     st.Page(
         "screens/teams.py",
-        title="3. Which teams beat the market?",
+        title="Team-Level Breakdown",
         url_path="teams",
     ),
     st.Page(
         "screens/on_field.py",
-        title="4. What explains it on the field?",
+        title="In-Game Insights",
         url_path="on-field",
     ),
 ]
-st.navigation(pages).run()
+st.navigation(pages, position="top").run()
