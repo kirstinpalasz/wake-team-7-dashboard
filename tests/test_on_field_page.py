@@ -118,7 +118,9 @@ def test_exact_values_stay_in_an_expander(engine):
 def test_page_separates_correlation_from_prediction(engine):
     words = screen4_words(open_page())
     assert "same-season" in words.lower()
-    assert "not tested" in words
+    # Since #65 the page runs the predictive test (next season) and reports it,
+    # rather than saying it was not tested (test change approved by Joey).
+    assert "next-season test" in words
     assert "does not justify launching the paid report today" in words
 
 
@@ -145,3 +147,19 @@ def test_scatter_tooltip_gives_games_and_rank(engine):
     for t in dots(chart(at, 0)):
         for data in t["customdata"]:
             assert " games · rank " in data[1], data
+
+
+def test_implication_reports_the_next_season_test(engine):
+    """The launch box no longer says the predictive test was not run: it
+    gives efficiency's link with next season's cover rate (computed here
+    from the metric function's rows) and says it is no betting edge."""
+    at = open_page()
+    df = metrics.team_on_field_by_season(engine)
+    later = df[["team", "season", "cover_rate"]].assign(season=lambda d: d["season"] - 1)
+    both = df.drop(columns="cover_rate").merge(later, on=["team", "season"])
+    r = f"{both['cover_rate'].corr(both['net_epa_per_play']):.2f}"
+    text = " ".join(m.value for m in at.markdown)
+    assert "We have not tested" not in text
+    assert "**What the next-season test shows:**" in text
+    assert (r in text or r.replace("-", "−") in text), (r, text)
+    assert f"{len(both)} team-seasons" in text

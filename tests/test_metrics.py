@@ -904,3 +904,21 @@ def test_line_misses_histogram_reconciles(engine):
     assert df.loc[df["bin_start"] == 0, "games"].iloc[0] == zero
     mean = scalar(engine, f"SELECT avg({miss}) {base}")
     assert math.isclose(df.attrs["mean"], float(mean), abs_tol=1e-9)
+
+
+def test_team_records_by_season_reconcile(engine):
+    """DET 2023: wins, losses, ties, and covers, misses, pushes against the
+    spread, each equal to an independent count."""
+    df = metrics.team_records_by_season(engine, metrics.ALL_GAME_TYPES)
+    det = df[(df["team"] == "DET") & (df["season"] == 2023)].iloc[0]
+    side = "CASE WHEN home_team = 'DET' THEN 1 ELSE -1 END"
+    where = "season = 2023 AND result IS NOT NULL AND 'DET' IN (home_team, away_team)"
+    count = lambda cond: scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {cond}")
+    assert det["wins"] == count(f"{side} * result > 0")
+    assert det["losses"] == count(f"{side} * result < 0")
+    assert det["ties"] == count("result = 0")
+    ats = "spread_line IS NOT NULL"
+    assert det["covers"] == count(f"{ats} AND {side} * (result - spread_line) > 0")
+    assert det["misses"] == count(f"{ats} AND {side} * (result - spread_line) < 0")
+    assert det["pushes"] == count(f"{ats} AND result = spread_line")
+    assert det["covers"] == 14 and det["covers"] + det["misses"] == 20  # AC-13: 70.0% of 20

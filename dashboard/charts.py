@@ -657,6 +657,37 @@ def compare_lines(
     return fig
 
 
+def rate_grid(cells: pd.DataFrame, rates: pd.DataFrame, tips: pd.DataFrame,
+              thin: pd.DataFrame, measure: str) -> go.Figure:
+    """A table drawn as a chart, so every cell can carry a tooltip: one row
+    per index entry (first at the top), one column per column, each cell
+    showing its text on the red-white-green rate scale (0%, 50%, 100%).
+    Cells marked `thin` keep their text, in gray, with no shading. `tips`
+    holds each cell's tooltip (HTML lines).
+    `measure` goes in the layout's meta so tests can find the chart."""
+    z = rates.where(~thin)
+    fig = go.Figure(go.Heatmap(
+        z=z.to_numpy(), x=list(cells.columns), y=list(cells.index),
+        text=cells.to_numpy(), texttemplate="%{text}",
+        textfont={"size": 13, "color": TEXT},
+        customdata=tips.to_numpy(), hovertemplate="%{customdata}<extra></extra>",
+        colorscale=[[0, GRADIENT_LOW], [0.5, GRADIENT_MID], [1, GRADIENT_HIGH]],
+        zmin=0, zmax=1, showscale=False, xgap=2, ygap=2,
+    ))
+    # Thin cells: the text again in gray over the page color.
+    rows, cols = thin.to_numpy().nonzero()
+    for r, c in zip(rows, cols):
+        fig.add_annotation(x=cells.columns[c], y=cells.index[r], text=cells.iat[r, c],
+                           showarrow=False, font={"size": 13, "color": NEUTRAL},
+                           bgcolor="white")
+    fig.update_xaxes(side="top", showgrid=False, title=None, type="category")
+    fig.update_yaxes(autorange="reversed", showgrid=False, title=None, type="category")
+    fig = _house(fig, height=30 * len(cells) + 60)
+    fig.update_layout(meta={"measure": measure}, margin={"l": 8, "r": 8, "t": 30, "b": 0},
+                      plot_bgcolor="white")
+    return fig
+
+
 def histogram(df: pd.DataFrame, start: str, count: str, width: float, axis: str,
               mean: float | None = None) -> go.Figure:
     """How often each value range occurs: one bar per bin, from `start` to

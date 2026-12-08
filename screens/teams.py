@@ -48,6 +48,11 @@ def load_by_season(game_types: tuple[str, ...]) -> pd.DataFrame:
     return metrics.team_cover_rate_by_season(db.get_engine(), game_types)
 
 
+@st.cache_data(ttl=600)
+def load_records(game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.team_records_by_season(db.get_engine(), game_types)
+
+
 # Streamlit reads text between two dollar signs as a math formula, so every
 # dollar sign in a headline or caption is written escaped.
 DOLLAR = "\\$"
@@ -101,18 +106,29 @@ def with_games(text: str, games: int) -> str:
     return f"{text} ({games:,} games)"
 
 
-def season_table(by_season: pd.DataFrame):
-    """One row per team (A to Z), one column per season, cells "70.0% (20 games)",
-    each tinted red (0%) through white (50%) to green (100%) by its cover rate."""
-    cells = by_season.assign(cell=[
-        with_games(pct(r), g) for r, g in zip(by_season["cover_rate"], by_season["games"])
-    ])
-    wide = cells.pivot(index="team", columns="season", values="cell").fillna("")
-    rates = by_season.pivot(index="team", columns="season", values="cover_rate")
-    thin = by_season.pivot(index="team", columns="season", values="games").fillna(0) < THIN
-    wide.columns = rates.columns = thin.columns = [metrics.season_label(s) for s in wide.columns]
-    wide = wide.rename_axis("Team").reset_index()
-    return charts.gradient_table(wide, rates.reset_index(drop=True), thin.reset_index(drop=True))
+def season_table(by_season: pd.DataFrame, records: pd.DataFrame):
+    """One row per team (A to Z), one column per season, cells "70.0% (20 games)"
+    shaded red (0%) through white (50%) to green (100%) by cover rate, drawn
+    as a chart so hovering a cell shows the team's record that season,
+    straight up and against the spread. Seasons under THIN games are gray."""
+    ats = records.rename(columns={"covers": "ats_covers"})  # by_season has its own covers
+    both = by_season.merge(ats, on=["team", "season"], how="left")
+    both["cell"] = [with_games(pct(r), g) for r, g in zip(both["cover_rate"], both["games"])]
+    both["tip"] = [
+        f"<b>{t} · {metrics.season_label(s)}</b><br>"
+        f"Record: {w}-{l}" + (f"-{ti}" if ti else "") + "<br>"
+        f"Against the spread: {c}-{m}-{p}<br>Covered {pct(r)} of {g} games (pushes left out)"
+        for t, s, w, l, ti, c, m, p, r, g in zip(
+            both["team"], both["season"], both["wins"], both["losses"], both["ties"],
+            both["ats_covers"], both["misses"], both["pushes"], both["cover_rate"], both["games"])
+    ]
+    grid = {column: both.pivot(index="team", columns="season", values=column)
+            for column in ("cell", "cover_rate", "tip", "games")}
+    for frame in grid.values():
+        frame.columns = [metrics.season_label(c) for c in frame.columns]
+    thin = grid["games"].fillna(0) < THIN
+    return charts.rate_grid(grid["cell"].fillna(""), grid["cover_rate"], grid["tip"].fillna(""),
+                            thin, measure="team by season")
 
 
 def pick_team(point: dict) -> None:
@@ -335,6 +351,7 @@ charts.headline(
     f"Team by team: {best['team']} {story}",
     f"Share of its games each team covered the spread in each season, {every_season}, "
     f"{games}, pushes left out; each team's games in that season are shown in parentheses. "
-    f"Gray, unshaded cells: fewer than {THIN} games, too few to read much into.",
+    f"Gray, unshaded cells: fewer than {THIN} games, too few to read much into. Hover a "
+    "cell for the team's record that season, straight up and against the spread.",
 )
-st.dataframe(season_table(by_season), hide_index=True, width="stretch", height="content")
+charts.show(season_table(by_season, load_records(game_types)))

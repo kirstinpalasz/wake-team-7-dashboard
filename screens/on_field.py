@@ -271,7 +271,10 @@ with st.expander("See the exact values"):
         table[heading] = [corr(c) for c in rows["correlation"]]
     st.dataframe(table, hide_index=True, width="stretch", height="content")
 
-# 5. Business implication.
+# 5. Business implication. The predictive test: efficiency this season
+# against cover rate next season, over the filters chosen.
+ahead = next_season(by_season, chosen).dropna(subset=[EFFICIENCY, "cover_rate"])
+ahead_r = ahead["cover_rate"].corr(ahead[EFFICIENCY]) if len(ahead) > 2 else float("nan")
 st.space("small")
 with st.container(key="implication"):
     st.markdown(":material/sports: **WHAT IT MEANS FOR THE LAUNCH**")
@@ -280,7 +283,8 @@ with st.container(key="implication"):
         found = (
             "Of the three measures, per-play efficiency has the strongest link with covering "
             f"({corr(links.loc[EFFICIENCY, 'correlation'])}) and is the most consistent across "
-            "seasons. That makes it a promising area for future research."
+            "seasons. That makes it the measure most worth understanding, but on its own it "
+            "does not tell a bettor who will cover next."
         )
     else:
         st.header("No on-field measure gives us an edge to sell.", anchor=False)
@@ -291,8 +295,20 @@ with st.container(key="implication"):
         )
     left, right = st.columns(2, gap="large")
     left.markdown(f"**What we found:** {found}")
-    right.markdown(
-        "**What it does not show:** these are same-season links. We have not tested whether "
-        "efficiency going into a game predicts who covers, so this is not a reliable betting "
-        "advantage and does not justify launching the paid report today."
-    )
+    if len(ahead) > 2:
+        verdict = ("close to zero: knowing a team's efficiency would not have told a bettor "
+                   "who covers next season" if abs(ahead_r) < WEAK else
+                   "a modest link, too weak and too new to sell")
+        right.markdown(
+            "**What the next-season test shows:** the links above are same-season, so they "
+            "describe what happened. Set against the team's cover rate the season after, "
+            f"efficiency's link is {corr(ahead_r)} across {len(ahead):,} team-seasons, "
+            f"{verdict}. This is not a reliable betting advantage and does not justify "
+            "launching the paid report today."
+        )
+    else:
+        right.markdown(
+            "**What the next-season test shows:** choose at least two back-to-back seasons "
+            "to test whether efficiency predicts next season's covering. The links above are "
+            "same-season, so they are not a reliable betting advantage."
+        )

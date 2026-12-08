@@ -260,24 +260,53 @@ def test_ac11_screen3_best_worst(screen3):
     assert "DET covered most (60.7%), TEN least (35.1%)" in best_worst_headline(screen3)
 
 
+def season_grid(at: AppTest) -> tuple[dict, dict]:
+    """Screen 3's team-by-season grid: team -> {season: cell text}, and
+    team -> {season: tooltip text}."""
+    found = []
+    for chart in at.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") == "team by season":
+            found.append(spec["data"][0])
+    assert len(found) == 1, "one team-by-season grid"
+    grid = found[0]
+    cells, tips = {}, {}
+    for team, text_row, tip_row in zip(grid["y"], grid["text"], grid["customdata"]):
+        cells[team] = dict(zip(grid["x"], text_row))
+        tips[team] = dict(zip(grid["x"], tip_row))
+    return cells, tips
+
+
 def test_ac13_screen3_det_by_season(screen3):
     """AC-13: in the team-by-team table (all 32 teams, a column per season),
     DET reads 70.0% for 2023 (20 games), 70.6% for 2024 (17), 47.1% for 2025
     (17) and 42.9% for 2026 (wk 1–9) (7). Each cell reads like
-    "70.0% (20 games)"."""
-    tables = [t.value for t in screen3.dataframe if "Team" in t.value.columns]
-    assert len(tables) == 1, "one team-by-team table with a Team column"
-    t = tables[0]
-    assert len(t) == 32
-    det = t[t["Team"] == "DET"].iloc[0]
+    "70.0% (20 games)". (Since #65 the table is a grid chart, so each cell
+    can carry a tooltip.)"""
+    cells, _ = season_grid(screen3)
+    assert len(cells) == 32
     expected = {
         "2023": ("70.0%", 20), "2024": ("70.6%", 17), "2025": ("47.1%", 17),
         "2026 (wk 1–9)": ("42.9%", 7),
     }
     for season, (rate, games) in expected.items():
-        assert season in t.columns, f"no column {season!r}: {list(t.columns)}"
-        cell = str(det[season])
+        assert season in cells["DET"], f"no column {season!r}: {list(cells['DET'])}"
+        cell = str(cells["DET"][season])
         assert re.fullmatch(rf"{re.escape(rate)} \({games}( games)?\)", cell), (season, cell)
+
+
+def test_screen3_grid_tooltip_gives_records(screen3, engine):
+    """Hovering a cell shows the team's record and its record against the
+    spread that season: DET 2023 reads 14-6-0 against the spread, and its
+    win-loss record equals an independent count."""
+    _, tips = season_grid(screen3)
+    tip = tips["DET"]["2023"]
+    where = "season = 2023 AND result IS NOT NULL AND 'DET' IN (home_team, away_team)"
+    side = "CASE WHEN home_team = 'DET' THEN 1 ELSE -1 END"
+    wins = scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {side} * result > 0")
+    losses = scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {side} * result < 0")
+    assert f"Record: {wins}-{losses}" in tip, tip
+    assert "Against the spread: 14-6-0" in tip, tip
 
 
 def test_ac15_screen3_carryover(screen3):
@@ -345,10 +374,9 @@ def test_ac14_season_table_keeps_all_seasons():
     """AC-14: given only 2026 selected under Seasons, when screen 3 loads,
     then the season-by-season table still shows all four seasons."""
     at = pick_seasons(SCREEN3, [2026])
-    tables = [t.value for t in at.dataframe if "Team" in t.value.columns]
-    assert len(tables) == 1, "one team-by-team table with a Team column"
+    cells, _ = season_grid(at)
     for season in ["2023", "2024", "2025", "2026 (wk 1–9)"]:
-        assert season in tables[0].columns, f"no column {season!r}"
+        assert season in cells["DET"], f"no column {season!r}"
 
 
 # --- Issue #17: screen 1, How accurate is the market? ----------------------

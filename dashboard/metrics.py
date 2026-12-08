@@ -399,6 +399,38 @@ def team_cover_rate_by_season(
     return df[["team", "season", "label", "covers", "games", "cover_rate"]]
 
 
+def team_records_by_season(
+    engine: sqlalchemy.Engine, game_types: tuple[str, ...] = ALL_GAME_TYPES
+) -> pd.DataFrame:
+    """Each team's record in each season, straight up and against the spread
+    (screen 3's team-by-season tooltips).
+
+    From the team's side, its margin is result at home and -result away: a
+    win above 0, a loss below, a tie at 0. Against the spread, its margin
+    minus the line (result - spread_line at home, the reverse away): a cover
+    above 0, a miss below, a push at 0. One row per team per season: team,
+    season, wins, losses, ties, covers, misses, pushes.
+    """
+    return read_sql(engine, """
+        WITH sides AS (
+            SELECT season, home_team AS team, result AS margin,
+                   result - spread_line AS ats
+            FROM game WHERE result IS NOT NULL AND game_type = ANY(:game_types)
+            UNION ALL
+            SELECT season, away_team, -result, spread_line - result
+            FROM game WHERE result IS NOT NULL AND game_type = ANY(:game_types)
+        )
+        SELECT team, season,
+               count(*) FILTER (WHERE margin > 0) AS wins,
+               count(*) FILTER (WHERE margin < 0) AS losses,
+               count(*) FILTER (WHERE margin = 0) AS ties,
+               count(*) FILTER (WHERE ats > 0) AS covers,
+               count(*) FILTER (WHERE ats < 0) AS misses,
+               count(*) FILTER (WHERE ats = 0) AS pushes
+        FROM sides GROUP BY team, season ORDER BY team, season
+        """, {"game_types": list(game_types)})
+
+
 # The four situations the brief names, as six rates, in the order screen 2
 # shows them. Each row: the situation's name, the games it covers (SQL), and
 # the singled-out side's margin over the spread (positive = covered).
