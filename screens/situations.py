@@ -29,6 +29,9 @@ PHRASE = {
     "Home team outdoors": "outdoor home teams",
 }
 FULL_SEASONS = [2023, 2024, 2025]
+# Season cell tints in the bottom table: green above 50%, orange below.
+ABOVE_EVEN = "#CDE8D6"
+BELOW_EVEN = "#FADFC2"
 
 
 # Cached for ten minutes: every viewer shares one answer.
@@ -55,20 +58,30 @@ def choose_seasons() -> tuple[tuple[int, ...], str]:
     return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
 
 
-def lean_table(sit: pd.DataFrame) -> pd.DataFrame:
-    """One row per situation: its cover rate in each full season, and whether
-    all three seasons fall on the same side of 50%."""
+def lean_table(sit: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """One row per situation with its cover rate in each full season, and how
+    many situations fall on the same side of 50% in all three."""
     rows = []
+    same_lean = 0
     for name in LABEL:
         by_season = sit[(sit["situation"] == name) & sit["season"].isin(FULL_SEASONS)]
         rates = by_season.set_index("season")["cover_rate"]
-        same = bool((rates > 0.5).all() or (rates < 0.5).all())
+        same_lean += bool((rates > 0.5).all() or (rates < 0.5).all())
         rows.append({
             "Situation": LABEL[name],
             **{str(s): charts.fmt(rates[s], "percent") for s in FULL_SEASONS},
-            "Same side all three seasons?": "Yes" if same else "No",
         })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows), same_lean
+
+
+def shade(cell: str) -> str:
+    """The tint for one season cell, judged on the rate as shown, so a cell
+    reading 50.0% stays plain."""
+    rate = float(cell.rstrip("%"))
+    if rate == 50:
+        return ""
+    color = ABOVE_EVEN if rate > 50 else BELOW_EVEN
+    return f"background-color: {color}; color: {charts.TEXT}"
 
 
 game_types = filters.game_type()  # first in the sidebar; every loader takes it
@@ -81,8 +94,7 @@ overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
 
 outside = int(((overall["cover_rate"] < overall["luck_low"])
                | (overall["cover_rate"] > overall["luck_high"])).sum())
-lean = lean_table(sit)
-same_lean = int((lean["Same side all three seasons?"] == "Yes").sum())
+lean, same_lean = lean_table(sit)
 furthest = metrics.furthest_from_even(overall)
 home = overall[overall["situation"] == "Home team"].iloc[0]
 total = len(overall)
@@ -135,6 +147,6 @@ charts.headline(
     if same_lean == 0
     else f"{same_lean} of {total} situations lean the same way in all three full seasons",
     f"Cover rate by full season, 2023 to 2025, {filters.games_words(game_types)}, "
-    "pushes left out.",
+    "pushes left out. Green: above 50%. Orange: below 50%.",
 )
-st.dataframe(lean, hide_index=True, width="stretch", height="content")
+st.dataframe(lean.style.map(shade, subset=[str(s) for s in FULL_SEASONS]), hide_index=True, width="stretch", height="content")

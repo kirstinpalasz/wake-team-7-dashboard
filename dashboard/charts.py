@@ -13,6 +13,7 @@ Number kinds: "money" ($1,234, or $5.65 under $10), "count" (1,234),
 "correlation" (-0.08).
 """
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -76,13 +77,24 @@ def kpi_row(tiles: list[dict]) -> None:
     the change gray, for a change that is neither good nor bad. "note" puts
     plain words under the number in place of a change ("128 team-seasons").
     "tone" ("good" or "bad") shows that note in green or red.
+    "pts" writes the change in points: a percent change as percentage points
+    ("+1.1 pts"), a points change with " pts" after it. "help" is the longer
+    description, shown as the tile's tooltip. "good" shows the value in the
+    accent color, for a value that is good news.
     """
-    for column, tile in zip(st.columns(len(tiles)), tiles):
+    for i, (column, tile) in enumerate(zip(st.columns(len(tiles)), tiles)):
         delta = None
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
             precision = _kind(tile["kind"], float(tile["value"]))
-            delta = sign + _PY[precision].format(abs(float(tile["delta"])))
+            if tile.get("pts") and tile["kind"] == "percent":
+                shown = f"{abs(float(tile['delta'])) * 100:.1f}"
+                # A change that rounds to zero carries no sign: "0.0 pts", not "-0.0".
+                delta = f"{'' if float(shown) == 0 else sign}{shown} pts"
+            else:
+                delta = sign + _PY[precision].format(abs(float(tile["delta"])))
+                if tile.get("pts"):
+                    delta += " pts"
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
         value = fmt(tile["value"], tile["kind"])
@@ -96,11 +108,35 @@ def kpi_row(tiles: list[dict]) -> None:
             color = "normal" if tone == "good" else "inverse"
         else:
             color = "off" if note or tile.get("neutral") else "normal"
+        if tile.get("good"):
+            column = column.container(key=f"kpi_good_{i}")
+            _style(f".st-key-kpi_good_{i} [data-testid='stMetricValue'] {{ color: {ACCENT}; }}")
         column.metric(
             tile["label"], value, note or delta,
             delta_color=color,
             delta_arrow="off" if note else "auto",
+            help=tile.get("help"),
         )
+
+
+def eyebrow(text: str) -> None:
+    """A small label above a screen's opening sentence, naming its question."""
+    _style(f".ez-eyebrow {{ color: {ACCENT}; font-size: 0.8rem; font-weight: 600;"
+           " letter-spacing: 0.06em; margin-bottom: -0.6rem; }")
+    st.markdown(f'<div class="ez-eyebrow">{text}</div>', unsafe_allow_html=True)
+
+
+def takeaway_card(text: str) -> None:
+    """What the answer means for the decision, in a light green card with a
+    dark green left edge, under the screen's opening sentence."""
+    _style(".ez-card { background: rgba(31, 122, 77, 0.10); border-left: 5px solid "
+           f"{ACCENT}; border-radius: 4px; padding: 0.7rem 1rem; color: {TEXT}; }}")
+    st.markdown(f'<div class="ez-card">{text}</div>', unsafe_allow_html=True)
+
+
+def _style(css: str) -> None:
+    """Add a CSS rule to the page (it takes no space on screen)."""
+    st.html(f"<style>{css}</style>")
 
 
 def ranked_bar(
@@ -135,11 +171,18 @@ def ranked_bar(
 
 
 def trend_line(
-    df: pd.DataFrame, date: str, value: str, kind: str = "money", from_zero: bool = False
+    df: pd.DataFrame,
+    date: str,
+    value: str,
+    kind: str = "money",
+    from_zero: bool = False,
+    label_all: bool = False,
+    height: int = 320,
 ) -> go.Figure:
     """Change over time: one line in the accent color, the latest value labeled.
 
     from_zero starts the scale at zero, so a small change does not look steep.
+    label_all labels every point instead of only the latest.
     """
     data = df.sort_values(date)
     d3 = _D3[_kind(kind, data[value].abs().max())]
@@ -148,11 +191,18 @@ def trend_line(
         line={"color": ACCENT, "width": 3},
         hovertemplate=f"%{{x}}: %{{y:{d3}}}<extra></extra>",
     )
-    last = data.iloc[-1]
-    fig.add_annotation(
-        x=last[date], y=last[value], text=fmt(last[value], kind),
-        showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
-    )
+    if label_all:
+        fig.update_traces(
+            mode="lines+markers+text", marker={"color": ACCENT, "size": 7},
+            text=[fmt(v, kind) for v in data[value]], textposition="top center",
+            textfont={"color": ACCENT, "size": 13}, cliponaxis=False,
+        )
+    else:
+        last = data.iloc[-1]
+        fig.add_annotation(
+            x=last[date], y=last[value], text=fmt(last[value], kind),
+            showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
+        )
     fig.update_xaxes(title=None, showgrid=False)
     if pd.api.types.is_string_dtype(data[date]):
         # Names such as "2023" and "2026 (through week 9)": without this the
@@ -160,8 +210,9 @@ def trend_line(
         fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
     if from_zero:
-        fig.update_yaxes(rangemode="tozero")
-    return _house(fig, height=320)
+        top = float(data[value].max()) * (1.3 if label_all else 1.05)
+        fig.update_yaxes(range=[0, top])
+    return _house(fig, height=height)
 
 
 def dot_range(
@@ -314,6 +365,47 @@ def spread_line(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) -> go.Figure:
+    """Rates against chance, with a legend: a hollow gray dot per row over a
+    light green band, its 95% chance range (50% +/- 1.96 x sqrt(0.25 /
+    games)). Rows keep the order they arrive in, first at the top; a bold
+    dashed line marks 50%, the coin flip. name is the dots' legend entry.
+    """
+    chance = 1.96 * (0.25 / df[games]) ** 0.5
+    fig = go.Figure()
+    fig.add_bar(
+        y=df[label], x=2 * chance, base=0.5 - chance, orientation="h", width=0.55,
+        marker={"color": ACCENT, "opacity": 0.2}, name="Range expected from chance",
+        customdata=list(zip(0.5 - chance, 0.5 + chance, df[games])),
+        hovertemplate="Chance range %{customdata[0]:.1%} to %{customdata[1]:.1%}"
+        " (%{customdata[2]:,} games)<extra></extra>",
+    )
+    fig.add_scatter(
+        y=df[label], x=df[rate], mode="markers+text", name=name,
+        marker={"size": 15, "symbol": "circle-open", "color": DOT, "line": {"width": 2.5}},
+        text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
+        textfont={"color": DOT}, cliponaxis=False,
+        hovertemplate="%{y}: %{x:.1%}<extra></extra>",
+    )
+    fig.add_vline(
+        x=0.5, line={"color": TEXT, "width": 2.5, "dash": "dash"},
+        annotation_text="Coin flip", annotation_position="top",
+        annotation_font={"color": TEXT, "size": 13},
+    )
+    reach = max(float(chance.max()), float((df[rate] - 0.5).abs().max())) + 0.02
+    fig.update_xaxes(range=[0.5 - reach, 0.5 + reach], tickformat=".0%", showgrid=False, title=None)
+    fig.update_yaxes(
+        type="category", categoryorder="array",
+        categoryarray=list(df[label])[::-1], title=None,
+    )
+    _house(fig, height=max(300, 70 * len(df) + 110))
+    fig.update_layout(
+        showlegend=True, margin={"l": 0, "r": 60, "t": 30, "b": 0},
+        legend={"orientation": "h", "yanchor": "top", "y": -0.12, "x": 0, "title": None},
+    )
+    return fig
+
+
 def scatter(
     df: pd.DataFrame,
     x: str,
@@ -323,19 +415,101 @@ def scatter(
     x_kind: str = "points",
     y_kind: str = "percent",
     name: str | None = None,
+    color: str = ACCENT,
+    highlight: pd.Series | None = None,
+    trend: bool = False,
+    level: float | None = None,
+    level_name: str = "",
+    height: int = 380,
 ) -> go.Figure:
-    """Two measures against each other: one accent dot per row."""
-    fig = px.scatter(df, x=x, y=y, hover_name=name)
+    """Two measures against each other: one dot per row.
+
+    highlight: True for the rows to pick out; the rest stay, in gray.
+    trend adds the least-squares line through every row, highlighted or not.
+    level draws a dashed line across the chart at that height.
+    """
+    fig = go.Figure()
     # Hover text in the axis titles' plain words, never column names.
     who = "<b>%{hovertext}</b><br>" if name else ""
-    fig.update_traces(
-        marker={"color": ACCENT, "size": 8, "opacity": 0.65},
-        hovertemplate=f"{who}{x_title}: %{{x:{_D3[x_kind]}}}<br>"
-        f"{y_title}: %{{y:{_D3[y_kind]}}}<extra></extra>",
+    hover = (f"{who}{y_title}: %{{y:{_D3[y_kind]}}}<br>"
+             f"{x_title}: %{{x:{_D3[x_kind]}}}<extra></extra>")
+
+    def dots(rows: pd.DataFrame, marker: dict) -> None:
+        fig.add_scatter(
+            x=rows[x], y=rows[y], mode="markers", marker=marker,
+            hovertext=rows[name] if name else None, hovertemplate=hover,
+        )
+
+    if highlight is None or not highlight.any():
+        dots(df, {"color": color, "size": 9, "opacity": 0.65})
+    else:
+        dots(df[~highlight], {"color": NEUTRAL, "size": 8, "opacity": 0.6})
+        dots(df[highlight], {"color": color, "size": 16, "line": {"color": TEXT, "width": 2}})
+    if trend:
+        slope, intercept = np.polyfit(df[x], df[y], 1)
+        ends = [float(df[x].min()), float(df[x].max())]
+        fig.add_scatter(
+            x=ends, y=[intercept + slope * e for e in ends], mode="lines",
+            line={"color": TEXT, "width": 2}, hoverinfo="skip",
+        )
+    if level is not None:
+        fig.add_hline(
+            y=level, line={"color": TEXT, "width": 1.5, "dash": "dash"},
+            annotation_text=level_name, annotation_position="bottom right",
+            annotation_font={"color": TEXT, "size": 12},
+        )
+    fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False, zeroline=False)
+    fig.update_yaxes(title=y_title, tickformat=".0%" if y_kind == "percent" else _D3[y_kind],
+                     gridcolor="#ECEEF1")
+    _house(fig, height=height)
+    fig.update_layout(margin={"l": 0, "r": 10, "t": 10, "b": 0})
+    return fig
+
+
+def compare_lines(
+    df: pd.DataFrame, x: str, y: str, series: str, colors: dict[str, str],
+    level: float, level_name: str, height: int = 400,
+) -> go.Figure:
+    """A few correlations over the same steps, one line each, every point
+    labeled. colors: series name -> color, in drawing order; the first is the
+    one the headline is about and is drawn heavier. Each line also has its own
+    dash and marker, so color never carries the meaning alone.
+    """
+    looks = [("solid", "circle"), ("dash", "square"), ("dot", "diamond")]
+    highest = df.groupby(x)[y].transform("max")
+    fig = go.Figure()
+    for i, (item, color) in enumerate(colors.items()):
+        rows = df[df[series] == item]
+        dash, symbol = looks[i % len(looks)]
+        fig.add_scatter(
+            x=rows[x], y=rows[y], name=item, mode="lines+markers+text",
+            line={"color": color, "width": 4 if i == 0 else 2.5, "dash": dash},
+            marker={"color": color, "size": 11 if i == 0 else 9, "symbol": symbol},
+            text=[fmt(v, "correlation") for v in rows[y]],
+            # Above for the highest point of each step, below for the others.
+            textposition=["top center" if v == h else "bottom center"
+                          for v, h in zip(rows[y], highest[rows.index])],
+            textfont={"color": color, "size": 14}, cliponaxis=False,
+            hovertemplate=f"{item}<br>%{{x}}: %{{y:.2f}}<extra></extra>",
+        )
+    fig.add_hline(
+        y=level, line={"color": TEXT, "width": 1.5, "dash": "dash"},
+        annotation_text=level_name, annotation_position="bottom right",
+        annotation_font={"color": TEXT, "size": 12},
     )
-    fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False)
-    fig.update_yaxes(title=y_title, tickformat=_D3[y_kind], gridcolor="#ECEEF1")
-    return _house(fig, height=380)
+    steps = df[x].nunique()
+    fig.update_xaxes(type="category", title=None, showgrid=False, range=[-0.25, steps - 0.75])
+    fig.update_yaxes(
+        title="Season-to-season correlation", tickformat=".1f", gridcolor="#ECEEF1",
+        zerolinecolor=NEUTRAL,
+        range=[min(0.0, float(df[y].min())) - 0.12, max(level, float(df[y].max())) + 0.12],
+    )
+    _house(fig, height=height)
+    fig.update_layout(
+        showlegend=True, margin={"l": 0, "r": 10, "t": 10, "b": 0},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0, "title": None},
+    )
+    return fig
 
 
 def show(fig: go.Figure) -> None:

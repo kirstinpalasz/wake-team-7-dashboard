@@ -16,8 +16,8 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 | Screen | Question | Chart | Why |
 |---|---|---|---|
-| 1 | Q1 and Q3: favorite cover rate by season, with its luck range | Dot and luck range, one row per season, with a 50% line | Shows at a glance whether any season is beyond chance |
-| 1 | Q13: favorite cover rate, weeks 1 to 9 | Dot and luck range | Compares 2026 like with like |
+| 1 | Q1 and Q3: favorite cover rate by season, with the chance range | A hollow gray dot per season over a light green chance band, with a dashed "Coin flip" line at 50% | Shows at a glance whether any season is beyond chance |
+| 1 | Q13: favorite cover rate, weeks 1 to 9 | One sentence in the "How we weighted 2026*" note | Compares 2026 like with like without a second chart |
 | 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
 | 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
@@ -26,18 +26,18 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 3 | Q9: does it last? | Table, one row per pair of seasons | Three rows of exact values |
 | 3 | Q14: each team as favorite and as underdog | Two dot charts side by side (spread cover rate vs 50%; moneyline profit per $100 vs $0), one row per team, favorite dot in the accent, underdog dot gray, joined by a thin line, legend on top. Spread rows by overall cover rate, best first, with that rate at the right end of each row; moneyline rows by overall profit per $100, most profitable first, with that overall figure at the right end of each row (green when positive, red when negative) | Compares two roles for 32 teams; the moneyline order answers "who made money" at a glance |
 | 3 | Q15: one team, game by game | Team picker, then a line of the team's spread in date order with a dot per game: accent green covered, red did not cover, gray push; dashed line at 0 | Change over time, with each game's outcome on the line |
-| 4 | Q10: cover rate against net EPA per play | Scatter plot, one dot per team-season | Two measures against each other |
-| 4 | Q11: cover rate against turnover margin and close-game win rate | Two scatter plots side by side | Directly comparable with Q10 |
-| 4 | Q12: which carries over more? | Table, three measures by three pairs of seasons, small sample marked | Exact values |
+| 4 | Q10 and Q11: cover rate against net EPA per play, turnover margin or close-game win rate | One scatter plot, one dot per team-season, with a choice of measure, a trend line and a team highlight | Compares the three measures on the same footing without three similar charts |
+| 4 | Q12: which carries over more? | Three lines over three pairs of seasons, with a line at 0.20; table in an expander | Shows which measure holds steady; exact values stay available |
 
 | Screen | Headline number tiles (comparison) |
 |---|---|
-| 1. How accurate is the market? | All-season favorite cover rate (vs 50%); 2026 rate (vs 2025 weeks 1 to 9); 2026 average miss (vs 2025); seasons outside their luck range (of 4) |
+| 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs the 2023–2025 rate weighted by games, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before). Second row, profit per $100 bet with the bet count below: moneyline most and least profitable team; spread (at −110) most and least profitable team; the "most" tiles' notes in green, the "least" tiles' in red (the words say which, too); a caption states the −110 price |
-| 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
+| 4. What explains it on the field? | Correlation with cover rate for net EPA per play, turnover margin and close-game win rate, each with its carry-over |
 
-The cover page has no charts; its three tiles are the tests behind the verdict.
+The cover page has four evidence cards, one per screen, and one illustrative
+chart (Make the Call) that uses no game data.
 
 ### Drawings
 
@@ -47,43 +47,63 @@ the data, so their wording changes with the filters.
 #### Cover
 
 ```
-Beat the Line
-Database: endzone
+[HERO: dark field, faint yard lines, lime bottom edge]
+BEAT THE LINE
+Is there a consistent, repeatable betting market inefficiency that would
+justify launching a paid weekly report?
+Endzone Football - Database: endzone - View Stakeholder Brief (jumps to the brief)
 
-[| AFTER FURTHER REVIEW - THE RULING ON "BEAT THE LINE"]   (green banner, yellow edge)
-
+[RULING: turf green panel, lime left edge]
+AFTER FURTHER REVIEW, THE FINAL RULING
 Don't launch: we found no betting pattern we can tell apart from luck.
+What it means for the launch      | What this does not prove (3.2 to 5.6 points)
 
-What this does not prove: a small edge could still be hiding. Over all seasons,
-a situation's cover rate has to sit 3.2 to 5.6 points from 50% before we can
-tell it from luck.
+Review the Play
+[Replay angle 1: Market Efficiencies ] [Replay angle 2: Opportunities for Bettors]
+[0 of 4 seasons outside luck, button ] [0 of 6 situations outside luck, button   ]
+[Replay angle 3: Team-Level Breakdown] [Replay angle 4: In-Game Insights         ]
+[Latest carry-over -0.01, button     ] [Efficiency link 0.52, button             ]
 
-[Replay angle 1         ] [Replay angle 2         ] [Replay angle 3              ]
-[Seasons where favorites] [Game situations that   ] [Season pairs where winning  ]
-[beat luck: 0 of 4      ] [beat luck: 0 of 6      ] [teams repeated: 0 of 3      ]
+Make the Call (illustrative; uses no game data)
+[Cover rate slider: 55%]   [dot over its luck range, 50% line, fixed scale]
+[Games slider: 130     ]   [Within / Outside the luck range, in words     ]
 
-------------------------------------------------------------------------------
-The question we were asked
-[Stakeholder brief, word for word]
+The Original Playbook
+[Stakeholder brief, word for word, in an email-style box, never collapsed]
 
-No filters or charts
+No filters: the two sliders move a made-up example, not the data
 ```
 
-#### 1. How accurate is the market?
+#### 1. Market Efficiency
 
 ```
-SIDEBAR: Game type (All games)
+SIDEBAR: none (collapsed); Game type sits on the page under the tiles
 
-TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains.
+QUESTION 1 · How well does the betting market predict games?        (eyebrow)
+TAKEAWAY: No season's favorite cover rate is further from 50% than chance explains.
+[So what: Favorites cover about half the time every season. The market isn't
+ systematically wrong about favorites, so there's no edge here to sell.]   (light green card, dark green left edge)
 
-[Favorite cover rate,    ] [Favorite cover rate,        ] [2026 avg miss 9.49] [Outside luck range]
-[all seasons 51.1%       ] [2026 (through week 9) 51.5% ] [vs 2025: -0.18    ] [0 of 4            ]
-[vs 50%: +1.1 (966 games)] [vs 2025 wks 1-9: -3.3       ]
+[Favorites cover       ] [Favorites cover (2026*)  ] [Avg miss, 2026* (pts)] [Seasons outside     ]
+[(all seasons) 51.1%   ] [51.5%                    ] [9.49                 ] [chance range 0 of 4 ]  (green)
+[+1.1 pts vs 50%       ] [+0.5 pts vs 2023–25 avg  ] [-0.18 pts vs 2025    ]
+Game type: (o) All games  ( ) Regular season only
+   --- everything above is visible without scrolling at 1280x720 ---
 
-A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
-B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)
-C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line from zero)
+A. Every season lands inside the chance range.
+   (Q1, Q3 - a dot per season over the chance band, "Coin flip" at 50%)
+How we weighted 2026*: 2026* has 130 of 966 games, so it counts for about 13% of
+   the overall cover rate, weighted by games. Its wider chance band shows it is
+   less certain than a full season. Compared like for like over weeks 1–9, ... (Q13)
+B. Lines miss by about 10 points a game, but not in any consistent direction.
+   (Q2 - line from zero, half height, every point labeled)
+
+*2026 = weeks 1–9 only, all regular season.                        (footnote)
+Next: Where does the market get it wrong? →                          (page link)
 ```
+
+On this page only (Make it yours, #49): 2026 reads "2026*" with the footnote
+in place of "2026 (through week 9)", and "chance" replaces "luck".
 
 #### 2. Where does the market get it wrong?
 
@@ -127,17 +147,31 @@ C. Team by team: DET fell from 70.0% in 2023 (20 games) (Q8 - table, all four se
 ```
 SIDEBAR: Game type (All games)
 
-TAKEAWAY: Covering goes with better play and with luck, but per-play efficiency
-carries over most steadily.
+QUESTION 4 · What explains it on the field?                          (eyebrow)
+What separates teams that beat the line?
+[The short answer: efficient play, turnovers and close wins all go with covering,
+ but only per-play efficiency carried over in every season pair.]    (light green card)
 
-[Efficiency link 0.52] [Turnover link 0.45  ] [Close-game link 0.49]
-[128 team-seasons    ] [vs efficiency: -0.07] [vs efficiency: -0.03]
+[Per-play efficiency 0.52 ] [Turnover margin 0.45     ] [Close-game win rate 0.49 ]
+[bar from 0 to 1          ] [bar from 0 to 1          ] [bar from 0 to 1          ]
+[carried over every pair  ] [carried over 1 of 3 pairs] [carried over 1 of 3 pairs]
+ (green edge and number)     (gray)                      (gray)
 
-A. Teams with better per-play efficiency covered more often (0.52)  (Q10 - scatter)
-   Caption explains the scale: 0 = no link, 1 = perfect link
-B. Turnovers (0.45) and close wins (0.49) track covering too        (Q11 - two scatters)
-C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table)
+A. Teams with better per-play efficiency covered more often (0.52)   (Q10, Q11 - one scatter)
+   Measure (o) Efficiency ( ) Turnovers ( ) Close games | Highlight a team | Trend line on/off
+   Dashed line at 50%; the headline, statistic and definition follow the measure
+B. Only efficiency carried over every time: 0.32, 0.35, 0.34         (Q12 - three lines)
+   Dashed line at 0.20; last pair marked as a small sample; exact values in an expander
+
+[WHAT IT MEANS FOR THE LAUNCH                                        (dark panel, green edge)
+ Efficiency is a lead to research, not an edge to sell.
+ What we found | What it does not show (same-season links, prediction not tested)]
 ```
+
+On this page only (Make it yours, #55): the screen opens with its question and
+a short answer, and each measure keeps one color on every chart: turf green for
+efficiency, gray for turnovers, muted tan (#8F7045) for close games, with its
+own dash and marker.
 
 ---
 
@@ -145,8 +179,9 @@ C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table
 
 We wanted Jaxon's leadership group to see the answer within 10 seconds and
 trust it. So the cover now leads with our ruling, "Don't launch", styled as a
-referee's review: the three tests behind it are the replay angles, in turf
-green with a penalty-flag yellow edge. To earn trust with people who know
+referee's review, in turf green with a lime edge. Four replay angles give the
+evidence and open the screens behind it, and Make the Call lets a reader see
+how easily luck can look like an edge. To earn trust with people who know
 betting, it also says plainly what we did not prove. If any test ever shows
 something beyond luck, the headline changes to "Not settled".
 
@@ -168,9 +203,10 @@ change, with this file updated in the same commit.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults
   are the ones `spec.md` sets: all games and all seasons.
 - The cover page, where the app opens, is the exception to the rules above:
-  it has no filters or charts. It shows the database's name, the review
-  banner, the verdict, what the verdict does not prove, the three tests behind
-  it, and the stakeholder brief, word for word (`dashboard/verdict.py`).
+  it has no filters. In order, it shows the hero with the database's name, the
+  ruling and what it does not prove, four evidence cards that open the four
+  screens, the illustrative luck-range tool, and the stakeholder brief, word
+  for word (`dashboard/home.py`).
 
 ### Choosing a chart
 
@@ -182,6 +218,7 @@ change, with this file updated in the same commit.
 | Exact values someone will look up | A table | `st.dataframe` |
 | A rate against what chance alone would produce | A dot per item over its shaded luck range, with a 50% line | `charts.dot_range` |
 | Two measures against each other | A scatter plot, the correlation stated in the headline | `charts.scatter` |
+| A few correlations over the same steps | One line each, every point labeled, with a reference line | `charts.compare_lines` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
@@ -212,7 +249,7 @@ the chart with the team before building it, and add a row here.
   everything else; red only for a loss or a miss.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Signal lime (#C8F031) appears only as the edge of the cover's banner, never behind or as text.
+- Signal lime (#C8F031) appears only as the edge of the cover's hero and ruling panels, never behind or as text.
 - Nothing decorative on charts: no 3-D, no background images, gridlines only where
   reading a value needs them.
 
