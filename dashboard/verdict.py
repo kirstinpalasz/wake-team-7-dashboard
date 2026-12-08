@@ -5,6 +5,16 @@ import streamlit as st
 from dashboard import charts, db, metrics
 
 
+# Referee's Review banner: turf green with a penalty-flag yellow edge. Dark
+# text never sits on the yellow, and the words carry the meaning, not color.
+BANNER = (
+    f'<div style="background:{charts.ACCENT};color:#FFFFFF;padding:0.6rem 1rem;'
+    'border-left:0.8rem solid #FFD100;border-radius:0.3rem;font-weight:700;'
+    'letter-spacing:0.08em">AFTER FURTHER REVIEW &middot; THE RULING ON '
+    '"BEAT THE LINE"</div>'
+)
+
+
 @st.cache_data(ttl=600)
 def load() -> dict:
     engine = db.get_engine()
@@ -29,6 +39,7 @@ def load() -> dict:
 
 def show() -> None:
     v = load()
+    st.html(BANNER)
     # 0.2: the same "near zero" line screen 3 uses.
     lasting = sum(abs(c) >= 0.2 for c in v["carry"])
     if v["seasons_outside"] == 0 and v["situations_outside"] == 0 and lasting == 0:
@@ -51,7 +62,10 @@ def show() -> None:
          "Carry-over: " + ", ".join(charts.fmt(c, "correlation") for c in v["carry"])
          + " (0 = no link)"),
     ]
-    for column, (label, value, note) in zip(st.columns(len(tiles)), tiles):
+    for angle, (column, (label, value, note)) in enumerate(
+        zip(st.columns(len(tiles)), tiles), start=1
+    ):
         with column.container(border=True):
+            st.markdown(f"**Replay angle {angle}**")
             st.metric(label, value)
             st.caption(note)

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from dashboard import charts
+
 ROOT = Path(__file__).resolve().parent.parent
 BRIEF = ROOT / "briefs" / "stakeholder-email.md"
 
@@ -133,7 +135,7 @@ def test_ac10_screen2_names_tie(screen2):
     assert "non-division" in headline and "indoor" in headline and "tied" in headline
     # Highlighted (accent) dots are exactly the two tied situations.
     dots = [t for t in chart_spec(screen2)["data"] if t["type"] == "scatter"][0]
-    accent = {y for y, c in zip(dots["y"], dots["marker"]["color"]) if c == "#1F5FA8"}
+    accent = {y for y, c in zip(dots["y"], dots["marker"]["color"]) if c == charts.ACCENT}
     assert accent == {"Underdog, non-division games (636 games)", "Home team, indoors (303 games)"}
     # Luck ranges: 636 games -> +/-3.9 points, 303 games -> +/-5.6 points.
     bars = [t for t in chart_spec(screen2)["data"] if t["type"] == "bar"][0]
