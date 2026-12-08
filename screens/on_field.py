@@ -10,7 +10,7 @@ metrics.on_field_carry_over; this page only arranges them.
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import charts, db, filters, metrics
 
 # A correlation of 0.2 is the usual line below which a link counts as weak at
 # most (screen 3 uses the same one).
@@ -40,11 +40,7 @@ def link_chart(by_season: pd.DataFrame, column: str, title: str, kind: str):
                           y_title="Cover rate", x_kind=kind, name="who")
 
 
-# Game type sits first in the sidebar (design.md); every loader below takes
-# its answer, so each choice is cached separately.
-game_types = metrics.game_types_for(
-    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
-)
+game_types = filters.game_type()  # first in the sidebar; every loader takes it
 by_season = load_by_season(game_types)
 engine = db.get_engine()
 links = metrics.cover_rate_links(engine, by_season=by_season).set_index("measure")

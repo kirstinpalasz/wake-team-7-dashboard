@@ -4,13 +4,13 @@ Four headline tiles, then (A) favorite cover rate by season and (B) the
 weeks 1 to 9 rate, each as a dot over its luck range, and (C) the average
 miss as a line from zero. Numbers come from metrics.favorite_cover_rate,
 metrics.weeks_1_9_cover_rate and metrics.average_miss; this page only
-arranges them. The Game type filter arrives with Issue #21.
+arranges them. The Game type filter in the sidebar narrows all three.
 """
 
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import charts, db, filters, metrics
 
 LATEST, BEFORE = metrics.ALL_SEASONS[-1], metrics.ALL_SEASONS[-2]
 
@@ -59,11 +59,7 @@ def row_of(df: pd.DataFrame, season: int) -> pd.Series:
     return df[df["season"] == season].iloc[0]
 
 
-# Game type sits first in the sidebar (design.md); every loader below takes
-# its answer, so each choice is cached separately.
-game_types = metrics.game_types_for(
-    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
-)
+game_types = filters.game_type()  # first in the sidebar; every loader takes it
 engine = db.get_engine()
 rates = load_cover_rates(engine, game_types)
 early = load_weeks_1_9(engine, game_types)

@@ -10,7 +10,7 @@ metrics.top_eight_hold; this page only arranges them.
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import charts, db, filters, metrics
 
 RANKED = 5  # teams in each of the best and worst charts
 # A carry-over below this, either way, reads as "near zero": 0.2 is the
@@ -87,11 +87,7 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
     return fig
 
 
-# Game type sits first in the sidebar (design.md); every loader below takes
-# its answer, so each choice is cached separately.
-game_types = metrics.game_types_for(
-    st.sidebar.radio("Game type", list(metrics.GAME_TYPE_CHOICES))
-)
+game_types = filters.game_type()  # first in the sidebar; every loader takes it
 seasons, span = choose_seasons()
 teams = load_teams(game_types, seasons)  # highest cover rate first; follows the filter
 # The season-by-season figures below always keep every season.
