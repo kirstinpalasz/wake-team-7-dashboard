@@ -117,7 +117,7 @@ charts.headline(
     f"Furthest from 50%: {' and '.join(names)}, "
     f"{'tied at' if len(names) > 1 else 'at'} {rate_text}, {luck_text}",
     f"Cover rate of the side each situation singles out, {span}, "
-    "pushes left out. Shaded band: luck range. Picking the most "
+    f"{filters.games_words(game_types)}, pushes left out. Shaded band: luck range. Picking the most "
     "extreme of six rates is a lenient test: if even that one stays inside its "
     "range, no situation shows a pattern beyond chance.",
 )
@@ -134,6 +134,7 @@ charts.headline(
     "No situation leans the same way in all three full seasons"
     if same_lean == 0
     else f"{same_lean} of {total} situations lean the same way in all three full seasons",
-    "Cover rate by full season, 2023 to 2025, pushes left out.",
+    f"Cover rate by full season, 2023 to 2025, {filters.games_words(game_types)}, "
+    "pushes left out.",
 )
 st.dataframe(lean, hide_index=True, width="stretch", height="content")

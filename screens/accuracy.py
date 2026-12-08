@@ -69,6 +69,7 @@ rates_out = outside_luck(rates)
 early_out = outside_luck(early)
 all_rate = rates["covers"].sum() / rates["games"].sum()
 latest_label = metrics.season_label(LATEST)
+period = f"{metrics.ALL_SEASONS[0]} to {latest_label}, {filters.games_words(game_types)}"
 
 if not rates_out.any():
     charts.takeaway("No season's favorite cover rate is further from 50% than luck explains.")
@@ -81,9 +82,11 @@ else:
 latest_early, before_early = row_of(early, LATEST), row_of(early, BEFORE)
 latest_miss, before_miss = row_of(miss, LATEST), row_of(miss, BEFORE)
 charts.kpi_row([
-    {"label": "All seasons", "value": all_rate, "kind": "percent",
-     "delta": all_rate - 0.5, "versus": "vs 50%", "neutral": True},
-    {"label": latest_label, "value": latest_early["cover_rate"], "kind": "percent",
+    {"label": "Favorite cover rate, all seasons", "value": all_rate, "kind": "percent",
+     "delta": all_rate - 0.5, "versus": f"vs 50% ({rates['games'].sum():,} games)",
+     "neutral": True},
+    {"label": f"Favorite cover rate, {latest_label}", "value": latest_early["cover_rate"],
+     "kind": "percent",
      "delta": latest_early["cover_rate"] - before_early["cover_rate"],
      "versus": f"vs {metrics.season_label(BEFORE)} wks 1-9", "neutral": True},
     {"label": f"{latest_label} average miss", "value": latest_miss["average_miss"],
@@ -97,7 +100,7 @@ charts.kpi_row([
 charts.headline(
     f"Favorites covered {pct(rates['cover_rate'].min())} to {pct(rates['cover_rate'].max())} "
     f"by season, {luck_words(int(rates_out.sum()))}",
-    "Share of games in which the betting favorite covered the spread, all game types, "
+    f"Share of games in which the betting favorite covered the spread, {period}, "
     "pushes left out. Shaded bar: the luck range, where a 50% market would land 95% of "
     "the time with that many games. Each label gives the season's games.",
 )
@@ -114,7 +117,8 @@ charts.headline(
     f"Over weeks 1-9, {latest_label} is {place} {'at ' if place != 'at' else ''}"
     f"{pct(latest_early['cover_rate'])}, {inside}",
     "Favorite cover rate over weeks 1 to 9 of each season only, the stretch "
-    f"{latest_label} has played. Pushes left out; each label gives the games.",
+    f"{latest_label} has played (all regular season). Pushes left out; each label "
+    "gives the games.",
 )
 charts.show(charts.dot_range(early_rows, "row", "cover_rate", "games", highlight=[latest_row]))
 
@@ -124,7 +128,7 @@ move = "edged down" if latest_miss["average_miss"] < first_miss["average_miss"] 
 charts.headline(
     f"The market's average miss {move} from {pts(first_miss['average_miss'])} to "
     f"{pts(latest_miss['average_miss'])} points",
-    "Average gap, in points, between the betting line and the final margin, all game "
-    "types, pushes included. Scale starts at zero.",
+    "Average gap, in points, between the betting line and the final margin, "
+    f"{period}, pushes included. Scale starts at zero.",
 )
 charts.show(charts.trend_line(miss, "label", "average_miss", kind="points", from_zero=True))

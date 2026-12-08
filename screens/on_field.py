@@ -42,6 +42,7 @@ def link_chart(by_season: pd.DataFrame, column: str, title: str, kind: str):
 
 game_types = filters.game_type()  # first in the sidebar; every loader takes it
 by_season = load_by_season(game_types)
+games = filters.games_words(game_types)
 engine = db.get_engine()
 links = metrics.cover_rate_links(engine, by_season=by_season).set_index("measure")
 carried = metrics.on_field_carry_over(engine, by_season=by_season)
@@ -104,7 +105,7 @@ charts.headline(
     f"({corr(efficiency['correlation'])})",
     f"Net EPA per play (expected points added per run or pass, offense minus "
     f"defense) against team cover rate, {counted(efficiency)}, 2023 to 2026 (through "
-    "week 9). The number in brackets is the correlation: 0 = no link, "
+    f"week 9), {games}. The number in brackets is the correlation: 0 = no link, "
     "1 = perfect link.",
 )
 charts.show(link_chart(by_season, "net_epa_per_play", "Net EPA per play", "points"))
@@ -122,7 +123,7 @@ charts.headline(
     luck_headline,
     "Turnover margin per game (takeaways minus giveaways) and close-game win "
     "rate (games decided by eight points or fewer, a tie counting half) against "
-    f"team cover rate, {luck_counts}, 2023 to 2026 (through week 9).",
+    f"team cover rate, {luck_counts}, 2023 to 2026 (through week 9), {games}.",
 )
 left, right = st.columns(2)
 with left:
@@ -139,7 +140,7 @@ charts.headline(
     else f"Efficiency carried over in {(efficiency_pairs >= WEAK).sum()} of "
     f"{len(efficiency_pairs)} season pairs: {efficiency_carry}",
     "Carry-over: how closely the 32 teams' figures in one season line up with "
-    f"the next. 'Carried over every time' means {WEAK} or higher in all three "
+    f"the next, {games}. 'Carried over every time' means {WEAK} or higher in all three "
     "pairs. The pair ending in 2026 (through week 9) is a small sample: eight "
     "or nine games per team.",
 )
