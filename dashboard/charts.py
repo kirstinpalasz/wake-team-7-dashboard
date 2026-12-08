@@ -67,7 +67,8 @@ def kpi_row(tiles: list[dict]) -> None:
     change against the comparison, same kind, written to the same precision
     as the value) and "versus" (what it is compared with, such as "vs last
     year"). "of" writes a count out of a total ("0 of 6"). "neutral" keeps
-    the change gray, for a change that is neither good nor bad.
+    the change gray, for a change that is neither good nor bad. "note" puts
+    plain words under the number in place of a change ("128 team-seasons").
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = None
@@ -80,9 +81,11 @@ def kpi_row(tiles: list[dict]) -> None:
         value = fmt(tile["value"], tile["kind"])
         if tile.get("of") is not None:
             value += f" of {fmt(tile['of'], tile['kind'])}"
+        note = tile.get("note")
         column.metric(
-            tile["label"], value, delta,
-            delta_color="off" if tile.get("neutral") else "normal",
+            tile["label"], value, note or delta,
+            delta_color="off" if note or tile.get("neutral") else "normal",
+            delta_arrow="off" if note else "auto",
         )
 
 
