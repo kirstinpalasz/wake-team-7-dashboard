@@ -21,7 +21,7 @@ import streamlit as st
 # The accent marks what the headline is about; everything else is neutral.
 # Red is kept for a loss or a miss. The accent matches primaryColor in
 # .streamlit/config.toml.
-ACCENT = "#1F5FA8"
+ACCENT = "#1B6B3A"
 NEUTRAL = "#B4BAC1"
 NEGATIVE = "#B23B3B"
 TEXT = "#1F2933"
