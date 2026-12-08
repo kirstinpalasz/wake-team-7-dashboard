@@ -4,13 +4,13 @@ Four headline tiles, then (A) favorite cover rate by season and (B) the
 weeks 1 to 9 rate, each as a dot over its luck range, and (C) the average
 miss as a line from zero. Numbers come from metrics.favorite_cover_rate,
 metrics.weeks_1_9_cover_rate and metrics.average_miss; this page only
-arranges them. The Game type filter arrives with Issue #21.
+arranges them. The Game type filter in the sidebar narrows all three.
 """
 
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import charts, db, filters, metrics
 
 LATEST, BEFORE = metrics.ALL_SEASONS[-1], metrics.ALL_SEASONS[-2]
 
@@ -19,18 +19,18 @@ LATEST, BEFORE = metrics.ALL_SEASONS[-1], metrics.ALL_SEASONS[-2]
 # opened on every run, outside the cache, so a missing password always shows
 # its message; the leading underscore keeps the engine out of the cache key.
 @st.cache_data(ttl=600)
-def load_cover_rates(_engine) -> pd.DataFrame:
-    return metrics.favorite_cover_rate(_engine)
+def load_cover_rates(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.favorite_cover_rate(_engine, game_types)
 
 
 @st.cache_data(ttl=600)
-def load_weeks_1_9(_engine) -> pd.DataFrame:
-    return metrics.weeks_1_9_cover_rate(_engine)
+def load_weeks_1_9(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.weeks_1_9_cover_rate(_engine, game_types)
 
 
 @st.cache_data(ttl=600)
-def load_miss(_engine) -> pd.DataFrame:
-    return metrics.average_miss(_engine)
+def load_miss(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.average_miss(_engine, game_types)
 
 
 def pct(rate: float) -> str:
@@ -59,10 +59,11 @@ def row_of(df: pd.DataFrame, season: int) -> pd.Series:
     return df[df["season"] == season].iloc[0]
 
 
+game_types = filters.game_type()  # first in the sidebar; every loader takes it
 engine = db.get_engine()
-rates = load_cover_rates(engine)
-early = load_weeks_1_9(engine)
-miss = load_miss(engine)
+rates = load_cover_rates(engine, game_types)
+early = load_weeks_1_9(engine, game_types)
+miss = load_miss(engine, game_types)
 
 rates_out = outside_luck(rates)
 early_out = outside_luck(early)

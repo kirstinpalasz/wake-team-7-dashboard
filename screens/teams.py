@@ -10,7 +10,7 @@ metrics.top_eight_hold; this page only arranges them.
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import charts, db, filters, metrics
 
 RANKED = 5  # teams in each of the best and worst charts
 # A carry-over below this, either way, reads as "near zero": 0.2 is the
@@ -20,13 +20,15 @@ NEAR_ZERO = 0.2
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_teams(seasons: tuple[int, ...] = metrics.ALL_SEASONS) -> pd.DataFrame:
-    return metrics.team_cover_rate(db.get_engine(), seasons=seasons)
+def load_teams(
+    game_types: tuple[str, ...], seasons: tuple[int, ...] = metrics.ALL_SEASONS
+) -> pd.DataFrame:
+    return metrics.team_cover_rate(db.get_engine(), game_types, seasons)
 
 
 @st.cache_data(ttl=600)
-def load_by_season() -> pd.DataFrame:
-    return metrics.team_cover_rate_by_season(db.get_engine())
+def load_by_season(game_types: tuple[str, ...]) -> pd.DataFrame:
+    return metrics.team_cover_rate_by_season(db.get_engine(), game_types)
 
 
 def choose_seasons() -> tuple[tuple[int, ...], str]:
@@ -85,11 +87,12 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
     return fig
 
 
+game_types = filters.game_type()  # first in the sidebar; every loader takes it
 seasons, span = choose_seasons()
-teams = load_teams(seasons)  # highest cover rate first; follows the filter
+teams = load_teams(game_types, seasons)  # highest cover rate first; follows the filter
 # The season-by-season figures below always keep every season.
 best, worst = teams.iloc[0], teams.iloc[-1]
-by_season = load_by_season()
+by_season = load_by_season(game_types)
 lasting = lasting_by_pair(by_season)  # oldest pair first
 latest, before = lasting.iloc[-1], lasting.iloc[-2]
 
