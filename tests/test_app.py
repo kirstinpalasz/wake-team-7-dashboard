@@ -7,7 +7,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from dashboard import charts
+from dashboard import charts, metrics
 from tests.conftest import scalar
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -687,3 +687,175 @@ def test_ac12_screen3_regular_season_top_team(engine):
     assert round(best[leader], 3) == 0.621
     best_tile = tile(at, "Best")
     assert "PIT" in best_tile.label and best_tile.value == "62.1%"
+
+
+# --- Weeks filter and favorite/underdog chart (screen 3, question 14) -------
+
+def role_traces(at: AppTest) -> dict[str, dict]:
+    """The favorite/underdog dot charts: trace name -> {team: value}, keyed
+    by chart ("spread" or "moneyline") and role."""
+    out = {}
+    for chart in at.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        for trace in spec["data"]:
+            name = trace.get("name") or ""
+            if name.startswith("As "):
+                kind = spec["layout"].get("meta", {}).get("measure", "")
+                out[f"{kind}: {name}"] = dict(zip(trace["y"], values(trace["x"])))
+    return out
+
+
+def test_ac24_screen3_weeks_filter(screen3):
+    """AC-24: given all games, all seasons and weeks 1 to 9 under Weeks, the
+    best tile reads DET 67.7% and the worst NO 29.4%."""
+    at = AppTest.from_file(str(SCREEN3), default_timeout=60)
+    at.run()
+    sliders = [s for s in at.sidebar.slider if s.label == "Weeks"]
+    assert len(sliders) == 1 and sliders[0].value == (1, 22)
+    sliders[0].set_value((1, 9)).run()
+    assert not at.exception, [e.value for e in at.exception]
+    best, worst = tile(at, "Best"), tile(at, "Worst")
+    assert "DET" in best.label and best.value == "67.7%"
+    assert "NO" in worst.label and worst.value == "29.4%"
+
+
+def test_screen3_weeks_with_no_games_says_so():
+    """Regular season only with weeks 19 to 22 leaves no games: the screen
+    says so instead of failing."""
+    at = AppTest.from_file(str(SCREEN3), default_timeout=60)
+    at.run()
+    at.sidebar.radio[0].set_value("Regular season only").run()
+    [s for s in at.sidebar.slider if s.label == "Weeks"][0].set_value((19, 22)).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("No data" in i.value for i in at.info)
+
+
+def test_ac25_ac26_screen3_role_charts(screen3):
+    """AC-25 and AC-26: at the defaults, screen 3 draws the spread and the
+    moneyline side by side, each with a favorite and an underdog dot per
+    team: CHI 65.0% as favorite, GB 59.3% as underdog, PIT +$34.48 per $100
+    as underdog, TEN -$68.11 as favorite. The headline gives the league-wide
+    moneyline result: underdogs -$10.37 per $100, favorites -$0.38."""
+    traces = role_traces(screen3)
+    assert set(traces) == {"spread: As favorite", "spread: As underdog",
+                           "moneyline: As favorite", "moneyline: As underdog"}
+    for t in traces.values():
+        assert len(t) == 32
+    assert round(traces["spread: As favorite"]["CHI"], 3) == 0.650
+    assert round(traces["spread: As underdog"]["GB"], 3) == 0.593
+    assert round(traces["moneyline: As underdog"]["PIT"], 2) == 34.48
+    assert round(traces["moneyline: As favorite"]["TEN"], 2) == -68.11
+    heads = " ".join(s.value for s in screen3.subheader)
+    assert "$10.37" in heads and "$0.38" in heads
+    # The ranked bar charts are unchanged: still exactly two (AC-11).
+    assert len(bar_charts(screen3)) == 2
+
+
+# --- One team, game by game (screen 3, question 15) -------------------------
+
+def team_line(at: AppTest) -> dict[str, list]:
+    """The one-team chart: trace name -> its x labels, for the dot traces."""
+    for chart in at.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") == "team spread":
+            return {t.get("name") or "": t for t in spec["data"]}
+    raise AssertionError("no team spread chart on screen 3")
+
+
+def test_ac27_screen3_team_picker(screen3, engine):
+    """AC-27: at the defaults the Team picker shows the best team, DET, and a
+    line of its spread game by game: 37 green dots where it covered, 24 red
+    where it did not and 2 gray pushes. Picking TEN redraws it for TEN."""
+    pickers = [s for s in screen3.selectbox if s.label == "Team"]
+    assert len(pickers) == 1 and pickers[0].value == "DET"
+    traces = team_line(screen3)
+    assert len(traces["Covered"]["x"]) == 37
+    assert len(traces["Did not cover"]["x"]) == 24
+    assert len(traces["Push"]["x"]) == 2
+    assert traces["Covered"]["marker"]["color"] == charts.ACCENT
+    assert traces["Did not cover"]["marker"]["color"] == charts.NEGATIVE
+
+    at = AppTest.from_file(str(SCREEN3), default_timeout=60)
+    at.run()
+    [s for s in at.selectbox if s.label == "Team"][0].set_value("TEN").run()
+    assert not at.exception, [e.value for e in at.exception]
+    ten = metrics.team_cover_rate(engine).set_index("team").loc["TEN"]
+    traces = team_line(at)
+    assert len(traces["Covered"]["x"]) == ten["covers"]
+    assert len(traces["Covered"]["x"]) + len(traces["Did not cover"]["x"]) == ten["games"]
+
+
+def test_ac28_moneyline_sorted_by_overall_profit(screen3, engine):
+    """AC-28: at the defaults, the moneyline chart lists teams by overall
+    profit per $100 (favorite and underdog games together), best first:
+    PIT +$19.62 at the top and NYJ -$41.90 at the bottom, each row's overall
+    figure written at its right end."""
+    roles = metrics.team_role_results(engine)
+    total = roles.groupby("team")[["profit", "bets"]].sum()
+    expected = list((total["profit"] / total["bets"]).sort_values(ascending=False).index)
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") == "moneyline":
+            break
+    else:
+        raise AssertionError("no moneyline chart on screen 3")
+    fav = [t for t in spec["data"] if t.get("name") == "As favorite"][0]
+    assert list(fav["y"]) == expected
+    assert expected[0] == "PIT" and expected[-1] == "NYJ"
+    notes = [a["text"].replace("−", "-") for a in spec["layout"].get("annotations", [])]
+    assert "+$19.62" in notes and "-$41.90" in notes
+    assert sum(n.startswith(("+$", "-$")) for n in notes) == 32
+
+
+def test_ac29_spread_sorted_by_overall_cover_rate(screen3, engine):
+    """AC-29: at the defaults, the spread chart lists teams by overall cover
+    rate (favorite and underdog games together, the same rate as AC-11),
+    best first: DET 60.7% at the top and TEN 35.1% at the bottom, each
+    row's overall rate written at its right end."""
+    expected = list(metrics.team_cover_rate(engine)["team"])  # highest first, ties by team
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") == "spread":
+            break
+    else:
+        raise AssertionError("no spread chart on screen 3")
+    fav = [t for t in spec["data"] if t.get("name") == "As favorite"][0]
+    assert list(fav["y"]) == expected
+    assert expected[0] == "DET" and expected[-1] == "TEN"
+    notes = [a["text"] for a in spec["layout"].get("annotations", [])]
+    assert "60.7%" in notes and "35.1%" in notes
+    assert sum(n.endswith("%") for n in notes) == 32
+
+
+def test_ac30_screen3_profit_tiles(screen3):
+    """AC-30: at the defaults, a second row of tiles gives the most and least
+    profitable teams per $100 bet: moneyline PIT +$19.62 (62 bets) and NYJ
+    -$41.90 (60); spread, at the standard -110 price, DET +$15.30 (63) and
+    TEN -$31.90 (59)."""
+    expected = {
+        "Moneyline, most profitable": ("PIT", "+$19.62", "62 bets"),
+        "Moneyline, least profitable": ("NYJ", "-$41.90", "60 bets"),
+        "Spread, most profitable": ("DET", "+$15.30", "63 bets"),
+        "Spread, least profitable": ("TEN", "-$31.90", "59 bets"),
+    }
+    for start, (team, value, bets) in expected.items():
+        t = tile(screen3, start)
+        assert team in t.label, t.label
+        assert t.value.replace("−", "-") == value, (start, t.value)
+        assert bets in str(t.delta), (start, t.delta)
+
+
+def test_profit_tiles_green_when_good_red_when_bad(screen3):
+    """The most profitable tiles show their chip in green, the least
+    profitable in red; the first row's tiles stay gray (neutral)."""
+    import re
+
+    def color(t) -> str:
+        # Red is the first color, so its description leaves the field out.
+        found = re.search(r"^color: (\w+)$", str(t.proto), re.M)
+        return found.group(1) if found else "RED"
+
+    for bet in ["Moneyline", "Spread"]:
+        assert color(tile(screen3, f"{bet}, most profitable")) == "GREEN"
+        assert color(tile(screen3, f"{bet}, least profitable")) == "RED"
+    assert color(tile(screen3, "Best")) == "GRAY"

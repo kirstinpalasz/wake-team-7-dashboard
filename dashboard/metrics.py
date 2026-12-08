@@ -35,6 +35,9 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
 ALL_GAME_TYPES = ("REG", "WC", "DIV", "CON", "SB")
 # Every season the spec counts; 2026 runs through week 9.
 ALL_SEASONS = (2023, 2024, 2025, 2026)
+# The Weeks filter's full span, first and last week: 1 to 18 are the regular
+# season, 19 to 22 the playoffs.
+ALL_WEEKS = (1, 22)
 # The Game type filter's choices, in the order shown, and what each keeps.
 GAME_TYPE_CHOICES = {
     "All games": ALL_GAME_TYPES,
@@ -152,28 +155,38 @@ TEAM_COVERS_SQL = """
         FROM game
         WHERE result IS NOT NULL AND spread_line IS NOT NULL
           AND result <> spread_line AND game_type = ANY(:game_types)
-          AND season = ANY(:seasons)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi
         UNION ALL
         SELECT season, away_team AS team, (result < spread_line)::int AS covered
         FROM game
         WHERE result IS NOT NULL AND spread_line IS NOT NULL
           AND result <> spread_line AND game_type = ANY(:game_types)
-          AND season = ANY(:seasons)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi
     )
 """
+
+
+def _filters(
+    game_types: tuple[str, ...], seasons: tuple[int, ...], weeks: tuple[int, int]
+) -> dict:
+    """The filter values every team query takes, as query parameters."""
+    return {"game_types": list(game_types), "seasons": list(seasons),
+            "week_lo": int(weeks[0]), "week_hi": int(weeks[1])}
 
 
 def team_cover_rate(
     engine: sqlalchemy.Engine,
     game_types: tuple[str, ...] = ALL_GAME_TYPES,
     seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
 ) -> pd.DataFrame:
     """Each team's cover rate over the chosen seasons pooled (screen 3, question 7).
 
     Team covers: the home team covers when result > spread_line, the away
     team when result < spread_line; one row per team per game, pushes
-    (result = spread_line) left out. One row per team: team, covers, games
-    and cover_rate (a fraction), highest cover rate first (ties by team).
+    (result = spread_line) left out. `weeks` keeps games from the first to
+    the last week given. One row per team: team, covers, games and
+    cover_rate (a fraction), highest cover rate first (ties by team).
     """
     df = read_sql(
         engine,
@@ -184,10 +197,133 @@ def team_cover_rate(
         GROUP BY team
         ORDER BY sum(covered)::float / count(*) DESC, team
         """,
-        {"game_types": list(game_types), "seasons": list(seasons)},
+        _filters(game_types, seasons, weeks),
     )
     df["cover_rate"] = df["covers"] / df["games"]
     return df[["team", "covers", "games", "cover_rate"]]
+
+
+# What a winning $100 spread bet pays at the standard -110 price, the usual
+# sportsbook price; the database records the spread but not its odds.
+SPREAD_WIN = 100 * 100 / 110
+
+# Each team's side of each game, as favorite or underdog. The favorite is the
+# side the spread favors (home when spread_line > 0, away when < 0; no game
+# has a spread of 0). covered is NULL on a push. profit is what $100 on the
+# team's moneyline returned: the American odds' payout on a win (odds on
+# $100 when positive, 100 x 100 / |odds| when negative), -100 on a loss and
+# 0 on a tie.
+TEAM_SIDES_SQL = """
+    WITH sides AS (
+        SELECT home_team AS team, spread_line > 0 AS favorite, home_moneyline AS odds,
+               CASE WHEN result = spread_line THEN NULL
+                    ELSE (result > spread_line)::int END AS covered,
+               sign(result) AS outcome
+        FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL
+          AND game_type = ANY(:game_types) AND season = ANY(:seasons)
+          AND week BETWEEN :week_lo AND :week_hi
+        UNION ALL
+        SELECT away_team, spread_line < 0, away_moneyline,
+               CASE WHEN result = spread_line THEN NULL
+                    ELSE (result < spread_line)::int END,
+               -sign(result)
+        FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL
+          AND game_type = ANY(:game_types) AND season = ANY(:seasons)
+          AND week BETWEEN :week_lo AND :week_hi
+    ),
+    bets AS (
+        SELECT team, favorite, covered,
+               CASE WHEN outcome = 0 THEN 0
+                    WHEN outcome < 0 THEN -100
+                    WHEN odds > 0 THEN odds
+                    ELSE 10000.0 / abs(odds) END AS profit
+        FROM sides
+    )
+"""
+
+
+def team_role_results(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
+) -> pd.DataFrame:
+    """Each team's results as the favorite and as the underdog (screen 3, question 14).
+
+    Against the spread: covers and ats_games (pushes left out) and
+    cover_rate, plus spread_profit and spread_profit_per_100 at the standard
+    -110 price (SPREAD_WIN). On the moneyline: bets (every game, ties
+    included), profit (total dollars on $100 a bet) and profit_per_100.
+    One row per team per
+    role ("Favorite", "Underdog"), ordered by team then role; empty when the
+    filters leave no games.
+    """
+    df = read_sql(
+        engine,
+        TEAM_SIDES_SQL
+        + """
+        SELECT team, CASE WHEN favorite THEN 'Favorite' ELSE 'Underdog' END AS role,
+               coalesce(sum(covered), 0) AS covers, count(covered) AS ats_games,
+               count(*) AS bets, sum(profit) AS profit
+        FROM bets
+        GROUP BY team, favorite
+        ORDER BY team, favorite DESC
+        """,
+        _filters(game_types, seasons, weeks),
+    )
+    df["profit"] = df["profit"].astype(float)
+    df["cover_rate"] = df["covers"] / df["ats_games"].where(df["ats_games"] > 0)
+    df["profit_per_100"] = df["profit"] / df["bets"]
+    # Against the spread at the standard price (the database holds no spread
+    # odds): a cover pays SPREAD_WIN on $100, a miss costs $100, a push $0.
+    misses = df["ats_games"] - df["covers"]
+    df["spread_profit"] = (df["covers"] * SPREAD_WIN - misses * 100).astype(float)
+    df["spread_profit_per_100"] = df["spread_profit"] / df["bets"]
+    return df[["team", "role", "covers", "ats_games", "cover_rate", "bets",
+               "profit", "profit_per_100", "spread_profit", "spread_profit_per_100"]]
+
+
+def team_games(
+    engine: sqlalchemy.Engine,
+    team: str,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
+) -> pd.DataFrame:
+    """One team's games, one row per game in date order (screen 3, question 15).
+
+    spread is the line from the team's side, as a bettor reads it: negative
+    when favored (-6.5 = giving 6.5 points), positive when the underdog.
+    margin is the team's points minus its opponent's. covered is 1 when
+    margin + spread > 0, 0 when below, and missing on a push. Columns:
+    season, week, gameday, label ("2023 wk 1"), opponent, home, spread,
+    margin, covered.
+    """
+    df = read_sql(
+        engine,
+        """
+        SELECT season, week, gameday,
+               CASE WHEN home_team = :team THEN away_team ELSE home_team END AS opponent,
+               home_team = :team AS home,
+               CASE WHEN home_team = :team THEN -spread_line ELSE spread_line END AS spread,
+               CASE WHEN home_team = :team THEN result ELSE -result END AS margin
+        FROM game
+        WHERE :team IN (home_team, away_team)
+          AND result IS NOT NULL AND spread_line IS NOT NULL
+          AND game_type = ANY(:game_types) AND season = ANY(:seasons)
+          AND week BETWEEN :week_lo AND :week_hi
+        ORDER BY gameday, game_id
+        """,
+        {**_filters(game_types, seasons, weeks), "team": team},
+    )
+    df["spread"] = df["spread"].astype(float)
+    edge = df["margin"] + df["spread"]
+    df["covered"] = (edge > 0).astype(float).where(edge != 0)
+    df["label"] = [f"{s} wk {w}" for s, w in zip(df["season"], df["week"])]
+    return df[["season", "week", "gameday", "label", "opponent", "home",
+               "spread", "margin", "covered"]]
 
 
 def team_cover_rate_by_season(
@@ -208,7 +344,7 @@ def team_cover_rate_by_season(
         GROUP BY team, season
         ORDER BY team, season
         """,
-        {"game_types": list(game_types), "seasons": list(ALL_SEASONS)},
+        _filters(game_types, ALL_SEASONS, ALL_WEEKS),
     )
     df["label"] = df["season"].map(season_label)
     df["cover_rate"] = df["covers"] / df["games"]

@@ -74,6 +74,10 @@ have disappointed most, and are they the same from year to year?**
    the next? Of the eight teams that covered most often in a season, how
    many stayed above 50% the next season? The 2025 to 2026 pair rests on
    eight or nine games per team and is marked as a small sample.
+14. As the favorite and as the underdog, how often did each team cover the
+    spread, and what would $100 on its moneyline have won or lost per bet?
+15. For one team picked by the viewer, what was its spread in each game, in
+    date order, and did it cover?
 
 **Brief question 4: What happens on the field that explains it: better play
 per snap, or luck such as turnovers and close finishes?**
@@ -124,6 +128,11 @@ per snap, or luck such as turnovers and close finishes?**
 | Team cover rate (Q7, Q8, Q9) | Team's covered games ÷ team's games | One row per team per season, and one per team for all seasons | Pushes excluded | Team covers |
 | Year-to-year carry-over (Q9, Q12) | Correlation (Pearson, −1 to 1) across the 32 teams between a measure in one season and the same measure the next season | One row per pair of back-to-back seasons per measure | Pairs 2023–24, 2024–25, 2025–26; 2025–26 marked as a small sample | Team cover rate; net EPA per play; turnover margin per game; close-game win rate |
 | Top-eight hold rate (Q9) | Of the eight teams with the highest cover rate in a season, how many had a cover rate above 50% the next season | One row per pair of back-to-back seasons | Ties at eighth place all included | Team cover rate |
+| Team role (Q14) | The favorite is the side the spread favors: home when `spread_line > 0`, away when `spread_line < 0`; the other side is the underdog | One row per team per game | None | `game.spread_line` |
+| Cover rate by role (Q14) | Team covers (as above) ÷ team's games, split by role | One row per team per role | Pushes excluded | Team covers, team role |
+| Moneyline profit per $100 (Q14) | Mean, over the team's games in the role, of what $100 on its moneyline returned: on a win, the odds when positive or 100 × 100 ÷ \|odds\| when negative; −$100 on a loss; $0 on a tie | One row per team per role, one per role for all teams, and one per team for both roles together (overall, which orders the chart) | Ties count as $0; every game has both moneylines | `game.home_moneyline`, `away_moneyline`, `result`, team role |
+| Spread profit per $100 (Q14) | Mean, over the team's games, of what $100 against the spread returned at the standard −110 price (the database records spreads but not their odds): $90.91 on a cover, −$100 on a miss, $0 on a push | One row per team per role, and one per team for both roles together | Pushes count as $0 | Team covers, team role |
+| Team spread by game (Q15) | The line from the team's side: −`spread_line` at home, `spread_line` away (negative = favored); covered when the team's margin + its spread > 0 | One row per game of the picked team, in `gameday` order | Pushes shown but left out of the rate | `game.gameday`, `home_team`, `away_team`, `spread_line`, `result` |
 | Net EPA per play (Q10, Q12) | Mean `epa` on the team's real plays on offense (`posteam` = team) minus mean `epa` on its opponents' real plays (`defteam` = team) | One row per team per season | Real plays only | `play.game_id`, `posteam`, `defteam`, `play_type`, `epa`; `game.season` |
 | Turnover margin per game (Q11, Q12) | (Takeaways − giveaways) ÷ games played. Giveaways: sum of `interception` + `fumble_lost` on plays where `posteam` = team; takeaways: the same where `defteam` = team. All play types count | One row per team per season | None beyond the season | `play.posteam`, `defteam`, `interception`, `fumble_lost`; `game.season` |
 | Close-game win rate (Q11, Q12) | Wins ÷ games among the team's games decided by eight points or fewer (\|`result`\| ≤ 8); a tie counts as half a win | One row per team per season | Close games only (540 of 991) | `game.home_team`, `away_team`, `result`, `season` |
@@ -136,7 +145,7 @@ below was confirmed by a read-only query on 2026-11-30.
 
 | Table | One row per | Columns used |
 |---|---|---|
-| `game` | Game (991 rows: 285 in each of 2023 to 2025, 136 in 2026) | `game_id`, `season`, `week`, `game_type`, `home_team`, `away_team`, `location`, `roof`, `home_rest`, `away_rest`, `div_game`, `spread_line`, `result` |
+| `game` | Game (991 rows: 285 in each of 2023 to 2025, 136 in 2026) | `game_id`, `season`, `week`, `game_type`, `home_team`, `away_team`, `location`, `roof`, `home_rest`, `away_rest`, `div_game`, `spread_line`, `result`, `gameday`, `home_moneyline`, `away_moneyline` |
 | `play` | Play row within a game (171,750 rows; about 12.7% are not real plays) | `game_id`, `posteam`, `defteam`, `play_type`, `epa`, `interception`, `fumble_lost` |
 | `team` | Team abbreviation (36 rows; LAR, OAK, SD and STL have no games) | `team_abbr`, `team_name` (for labels only) |
 
@@ -155,7 +164,7 @@ Filters sit in the sidebar and apply to the whole screen.
 | **Cover** | None: the database's name and the stakeholder brief, word for word | None |
 | **1. How accurate is the market?** | Q1, Q2, Q3, Q13 | Game type: All games / Regular season only |
 | **2. Where does the market get it wrong?** | Q4, Q5, Q6 | Game type: All games / Regular season only. Seasons: multi-select of 2023, 2024, 2025, 2026 (through week 9), all selected |
-| **3. Which teams beat the market?** | Q7, Q8, Q9 | Game type: All games / Regular season only. Seasons: multi-select, all selected |
+| **3. Which teams beat the market?** | Q7, Q8, Q9, Q14, Q15 | Game type: All games / Regular season only. Seasons: multi-select, all selected. Weeks: range slider, 1 to 22 (all weeks). Team (on the page, above the Q15 chart): one team, the best team by default |
 | **4. What explains it on the field?** | Q10, Q11, Q12 | Game type: All games / Regular season only |
 
 - **Game type** narrows every figure on the screen. "Regular season only"
@@ -163,6 +172,12 @@ Filters sit in the sidebar and apply to the whole screen.
 - **Seasons** narrows the all-season figures (Q4, Q6, Q7). The figures that
   compare seasons with one another (Q5, Q8, Q9) always show every season,
   since dropping one would break the comparison.
+- **Weeks** (screen 3) keeps games from the first to the last week chosen
+  (weeks 19 to 22 are the playoffs). Like Seasons, it narrows the all-season
+  figures (Q7, Q14, Q15) and leaves the season comparisons (Q8, Q9) whole.
+  When the filters leave no games, the screen says so.
+- **Team** (screen 3) is the one control outside the sidebar: it sits above
+  the chart it drives (Q15) and changes nothing else on the screen.
 - Every 2026 label reads "2026 (through week 9)", and every all-season
   figure states how many games it rests on.
 
@@ -195,13 +210,21 @@ decimal place, correlations to two. "All games" is the default Game type and
 - **AC-21** (question 1): Given the app opens, when the cover page loads, then it shows the database name `endzone` and the stakeholder brief word for word, with no filters.
 - **AC-22** (question 13): Given any game type, when screen 1 loads, then the weeks 1 to 9 favorite cover rate reads 53.9% for 2023 (128 games), 53.7% for 2024 (136), 54.8% for 2025 (135) and 51.5% for 2026 (through week 9) (130).
 - **AC-23** (question 13): Given any game type, when screen 1 loads, then every season's weeks 1 to 9 rate lies inside its luck range (±8.4 to ±8.7 points).
+- **AC-24** (question 7): Given all games, all seasons and weeks 1 to 9 under Weeks, when screen 3 loads, then the team that covered most often is DET at 67.7% (31 games) and least often NO at 29.4% (34).
+- **AC-25** (question 14): Given all games, all seasons and all weeks, when screen 3 loads, then favorites covered 51.1% and underdogs 48.9% (966 games each), and the headline reads that backing underdogs on the moneyline lost $10.37 per $100 bet and backing favorites lost $0.38 (991 bets each).
+- **AC-26** (question 14): Given all games, all seasons and all weeks, when screen 3 loads, then CHI covered 65.0% as the favorite (20 games), GB 59.3% as the underdog (27), $100 on PIT's moneyline as the underdog won $34.48 per bet (33 bets), and on TEN's as the favorite lost $68.11 (10 bets).
+- **AC-27** (question 15): Given all games, all seasons and all weeks, when screen 3 loads, then the Team picker shows DET, and its chart shows 63 games: 37 covered (green), 24 did not (red) and 2 pushes (gray); its first game, 2023 week 1 at KC, had DET getting 4.0 points.
+- **AC-28** (question 14): Given all games, all seasons and all weeks, when screen 3 loads, then the moneyline chart lists teams by overall profit per $100 (favorite and underdog games together), most profitable first, with each team's overall figure at the right end of its row: PIT +$19.62 (62 bets) at the top and NYJ −$41.90 (60) at the bottom.
+- **AC-29** (question 14): Given all games, all seasons and all weeks, when screen 3 loads, then the spread chart lists teams by overall cover rate (the AC-11 rate), best first, with each team's rate at the right end of its row: DET 60.7% at the top and TEN 35.1% at the bottom.
+- **AC-30** (question 14): Given all games, all seasons and all weeks, when screen 3 loads, then a second row of tiles reads, per $100 bet: moneyline most profitable PIT +$19.62 (62 bets), least NYJ −$41.90 (60); spread at −110 most profitable DET +$15.30 (63), least TEN −$31.90 (59).
 
 ## Out of scope
 
 1. **Predicting future games or recommending bets.** The decision is whether
    to launch the report, not which side to take this week.
-2. **Totals (over/under) and moneylines.** The brief asks about beating the
-   spread; `total_line` and the moneyline columns stay unused.
+2. **Totals (over/under), and moneylines beyond Q14.** The brief asks about
+   beating the spread; `total_line` stays unused, and the moneyline columns
+   are used only for the favorite and underdog comparison (Q14).
 3. **Searching for new situations.** Only the four the brief names: home
    field, short rest, division rivalry, indoors vs outdoors. Testing many
    more would surface chance patterns that an expert would rightly dismiss.

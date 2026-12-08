@@ -44,7 +44,10 @@ def _kind(kind: str, largest: float) -> str:
 
 
 def fmt(value, kind: str) -> str:
-    """One number written the house way, for headlines and captions."""
+    """One number written the house way, for headlines and captions.
+    "per100" is a profit per $100 bet with its sign: "+$19.62", "−$41.90"."""
+    if kind == "per100":
+        return f"{'+' if float(value) >= 0 else '−'}${abs(float(value)):,.2f}"
     return _PY[_kind(kind, float(value))].format(float(value))
 
 
@@ -73,6 +76,7 @@ def kpi_row(tiles: list[dict]) -> None:
     year"). "of" writes a count out of a total ("0 of 6"). "neutral" keeps
     the change gray, for a change that is neither good nor bad. "note" puts
     plain words under the number in place of a change ("128 team-seasons").
+    "tone" ("good" or "bad") shows that note in green or red.
     "pts" writes the change in points: a percent change as percentage points
     ("+1.1 pts"), a points change with " pts" after it. "help" is the longer
     description, shown as the tile's tooltip. "good" shows the value in the
@@ -97,12 +101,19 @@ def kpi_row(tiles: list[dict]) -> None:
         if tile.get("of") is not None:
             value += f" of {fmt(tile['of'], tile['kind'])}"
         note = tile.get("note")
+        tone = tile.get("tone")  # "good" or "bad": the note shows green or red
+        if tone:
+            # The note never starts with a minus, so "normal" shows it green
+            # and "inverse" shows it red; the words still say which is which.
+            color = "normal" if tone == "good" else "inverse"
+        else:
+            color = "off" if note or tile.get("neutral") else "normal"
         if tile.get("good"):
             column = column.container(key=f"kpi_good_{i}")
             _style(f".st-key-kpi_good_{i} [data-testid='stMetricValue'] {{ color: {ACCENT}; }}")
         column.metric(
             tile["label"], value, note or delta,
-            delta_color="off" if note or tile.get("neutral") else "normal",
+            delta_color=color,
             delta_arrow="off" if note else "auto",
             help=tile.get("help"),
         )
@@ -240,6 +251,118 @@ def dot_range(
         categoryarray=list(df[label])[::-1], title=None,
     )
     return _house(fig, height=max(240, 62 * len(df) + 60))
+
+
+def role_dots(
+    df: pd.DataFrame,
+    label: str,
+    favorite: str,
+    underdog: str,
+    kind: str,
+    reference: float,
+    measure: str,
+    games: tuple[str, str] | None = None,
+    total: str | None = None,
+) -> go.Figure:
+    """One row per item, two dots joined by a thin line: the favorite's value
+    in the accent color, the underdog's in neutral gray, against a dashed
+    reference line (50% for a cover rate, $0 for profit). A legend names the
+    two dots, so color never carries the meaning alone. Rows keep the order
+    they arrive in, first at the top. `games` names the columns holding each
+    dot's game count, for the hover text. `total`, if given, names a column
+    whose value is written at the right end of each row ("+$19.62"), under
+    an "Overall" heading. `measure` is stored in the layout's meta so tests
+    can tell the charts apart.
+    """
+    d3 = _D3["cents" if kind == "money" else kind]
+    xs, ys = [], []
+    for item, a, b in zip(df[label], df[favorite], df[underdog]):
+        xs += [a, b, None]
+        ys += [item, item, None]
+    fig = go.Figure()
+    fig.add_scatter(x=xs, y=ys, mode="lines", line={"color": NEUTRAL, "width": 2},
+                    hoverinfo="skip", showlegend=False)
+    for column, name, color, count in [
+        (favorite, "As favorite", ACCENT, games[0] if games else None),
+        (underdog, "As underdog", DOT, games[1] if games else None),
+    ]:
+        extra = " (%{customdata:,} games)" if count else ""
+        fig.add_scatter(
+            x=df[column], y=df[label], mode="markers", name=name,
+            marker={"size": 10, "color": color},
+            customdata=df[count] if count else None,
+            hovertemplate=f"%{{y}} {name.lower()}: %{{x:{d3}}}{extra}<extra></extra>",
+        )
+    fig.add_vline(x=reference, line={"color": TEXT, "width": 1, "dash": "dash"})
+    fig.update_xaxes(tickformat=_D3[kind], showgrid=False, title=None)
+    fig.update_yaxes(type="category", categoryorder="array",
+                     categoryarray=list(df[label])[::-1], title=None)
+    fig = _house(fig, height=max(240, 22 * len(df) + 80))
+    fig.update_layout(
+        showlegend=True, meta={"measure": measure},
+        legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
+        margin={"l": 0, "r": 80 if total else 20, "t": 30, "b": 0},
+    )
+    if total:
+        for item, value in zip(df[label], df[total]):
+            sign = "+" if value >= 0 else "−"
+            text = f"{sign}${abs(value):,.2f}" if kind == "money" else fmt(value, kind)
+            fig.add_annotation(
+                x=1.0, xref="paper", xanchor="left", xshift=10, y=item, yref="y",
+                text=text, showarrow=False,
+                font={"color": ACCENT if value >= 0 else NEGATIVE, "size": 13},
+            )
+        fig.add_annotation(
+            x=1.0, xref="paper", xanchor="left", xshift=10, y=1.0, yref="paper",
+            yanchor="bottom", text="<b>Overall</b>", showarrow=False, font={"size": 13},
+        )
+    return fig
+
+
+def spread_line(df: pd.DataFrame) -> go.Figure:
+    """One team's spread game by game: a thin gray line through the games in
+    date order, a dot per game in the accent color where the team covered,
+    red where it did not and gray on a push, and a dashed line at 0 (a pick).
+    Expects team_games' columns. A legend names the three dots, so color
+    never carries the meaning alone.
+    """
+    hover = [
+        f"{label} {'vs' if home else 'at'} {opp}: spread {spread:+.1f}, "
+        f"{'won' if margin > 0 else 'lost' if margin < 0 else 'tied'} by {abs(margin)}"
+        for label, home, opp, spread, margin in zip(
+            df["label"], df["home"], df["opponent"], df["spread"], df["margin"])
+    ]
+    fig = go.Figure()
+    fig.add_scatter(x=df["label"], y=df["spread"], mode="lines",
+                    line={"color": NEUTRAL, "width": 2}, hoverinfo="skip", showlegend=False)
+    outcome = df["covered"]
+    for name, keep, color in [
+        ("Covered", outcome == 1, ACCENT),
+        ("Did not cover", outcome == 0, NEGATIVE),
+        ("Push", outcome.isna(), DOT),
+    ]:
+        fig.add_scatter(
+            x=df.loc[keep, "label"], y=df.loc[keep, "spread"], mode="markers", name=name,
+            marker={"size": 9, "color": color},
+            text=[h for h, k in zip(hover, keep) if k],
+            hovertemplate=f"%{{text}} ({name.lower()})<extra></extra>",
+        )
+    fig.add_hline(y=0, line={"color": TEXT, "width": 1, "dash": "dash"})
+    # Label every sixth week (1, 7, 13, 19) so the axis stays readable; every
+    # game keeps its dot and its hover text.
+    ticks = [label for label, week in zip(df["label"], df["week"]) if week % 6 == 1]
+    fig.update_xaxes(type="category", categoryorder="array", categoryarray=list(df["label"]),
+                     tickmode="array", tickvals=ticks, ticktext=ticks,
+                     showgrid=False, title=None, tickangle=-45)
+    fig.update_yaxes(title="Spread (negative = favored)", tickformat="+.1f",
+                     gridcolor="#ECEEF1", zeroline=False)
+    fig = _house(fig, height=380)
+    fig.update_layout(
+        showlegend=True, meta={"measure": "team spread"},
+        legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
+        margin={"l": 0, "r": 20, "t": 30, "b": 0},
+    )
+    return fig
 
 
 def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) -> go.Figure:
