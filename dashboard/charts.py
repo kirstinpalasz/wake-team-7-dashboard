@@ -13,6 +13,7 @@ Number kinds: "money" ($1,234, or $5.65 under $10), "count" (1,234),
 "correlation" (-0.08).
 """
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -313,19 +314,101 @@ def scatter(
     x_kind: str = "points",
     y_kind: str = "percent",
     name: str | None = None,
+    color: str = ACCENT,
+    highlight: pd.Series | None = None,
+    trend: bool = False,
+    level: float | None = None,
+    level_name: str = "",
+    height: int = 380,
 ) -> go.Figure:
-    """Two measures against each other: one accent dot per row."""
-    fig = px.scatter(df, x=x, y=y, hover_name=name)
+    """Two measures against each other: one dot per row.
+
+    highlight: True for the rows to pick out; the rest stay, in gray.
+    trend adds the least-squares line through every row, highlighted or not.
+    level draws a dashed line across the chart at that height.
+    """
+    fig = go.Figure()
     # Hover text in the axis titles' plain words, never column names.
     who = "<b>%{hovertext}</b><br>" if name else ""
-    fig.update_traces(
-        marker={"color": ACCENT, "size": 8, "opacity": 0.65},
-        hovertemplate=f"{who}{x_title}: %{{x:{_D3[x_kind]}}}<br>"
-        f"{y_title}: %{{y:{_D3[y_kind]}}}<extra></extra>",
+    hover = (f"{who}{y_title}: %{{y:{_D3[y_kind]}}}<br>"
+             f"{x_title}: %{{x:{_D3[x_kind]}}}<extra></extra>")
+
+    def dots(rows: pd.DataFrame, marker: dict) -> None:
+        fig.add_scatter(
+            x=rows[x], y=rows[y], mode="markers", marker=marker,
+            hovertext=rows[name] if name else None, hovertemplate=hover,
+        )
+
+    if highlight is None or not highlight.any():
+        dots(df, {"color": color, "size": 9, "opacity": 0.65})
+    else:
+        dots(df[~highlight], {"color": NEUTRAL, "size": 8, "opacity": 0.6})
+        dots(df[highlight], {"color": color, "size": 16, "line": {"color": TEXT, "width": 2}})
+    if trend:
+        slope, intercept = np.polyfit(df[x], df[y], 1)
+        ends = [float(df[x].min()), float(df[x].max())]
+        fig.add_scatter(
+            x=ends, y=[intercept + slope * e for e in ends], mode="lines",
+            line={"color": TEXT, "width": 2}, hoverinfo="skip",
+        )
+    if level is not None:
+        fig.add_hline(
+            y=level, line={"color": TEXT, "width": 1.5, "dash": "dash"},
+            annotation_text=level_name, annotation_position="bottom right",
+            annotation_font={"color": TEXT, "size": 12},
+        )
+    fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False, zeroline=False)
+    fig.update_yaxes(title=y_title, tickformat=".0%" if y_kind == "percent" else _D3[y_kind],
+                     gridcolor="#ECEEF1")
+    _house(fig, height=height)
+    fig.update_layout(margin={"l": 0, "r": 10, "t": 10, "b": 0})
+    return fig
+
+
+def compare_lines(
+    df: pd.DataFrame, x: str, y: str, series: str, colors: dict[str, str],
+    level: float, level_name: str, height: int = 400,
+) -> go.Figure:
+    """A few correlations over the same steps, one line each, every point
+    labeled. colors: series name -> color, in drawing order; the first is the
+    one the headline is about and is drawn heavier. Each line also has its own
+    dash and marker, so color never carries the meaning alone.
+    """
+    looks = [("solid", "circle"), ("dash", "square"), ("dot", "diamond")]
+    highest = df.groupby(x)[y].transform("max")
+    fig = go.Figure()
+    for i, (item, color) in enumerate(colors.items()):
+        rows = df[df[series] == item]
+        dash, symbol = looks[i % len(looks)]
+        fig.add_scatter(
+            x=rows[x], y=rows[y], name=item, mode="lines+markers+text",
+            line={"color": color, "width": 4 if i == 0 else 2.5, "dash": dash},
+            marker={"color": color, "size": 11 if i == 0 else 9, "symbol": symbol},
+            text=[fmt(v, "correlation") for v in rows[y]],
+            # Above for the highest point of each step, below for the others.
+            textposition=["top center" if v == h else "bottom center"
+                          for v, h in zip(rows[y], highest[rows.index])],
+            textfont={"color": color, "size": 14}, cliponaxis=False,
+            hovertemplate=f"{item}<br>%{{x}}: %{{y:.2f}}<extra></extra>",
+        )
+    fig.add_hline(
+        y=level, line={"color": TEXT, "width": 1.5, "dash": "dash"},
+        annotation_text=level_name, annotation_position="bottom right",
+        annotation_font={"color": TEXT, "size": 12},
     )
-    fig.update_xaxes(title=x_title, tickformat=_D3[x_kind], showgrid=False)
-    fig.update_yaxes(title=y_title, tickformat=_D3[y_kind], gridcolor="#ECEEF1")
-    return _house(fig, height=380)
+    steps = df[x].nunique()
+    fig.update_xaxes(type="category", title=None, showgrid=False, range=[-0.25, steps - 0.75])
+    fig.update_yaxes(
+        title="Season-to-season correlation", tickformat=".1f", gridcolor="#ECEEF1",
+        zerolinecolor=NEUTRAL,
+        range=[min(0.0, float(df[y].min())) - 0.12, max(level, float(df[y].max())) + 0.12],
+    )
+    _house(fig, height=height)
+    fig.update_layout(
+        showlegend=True, margin={"l": 0, "r": 10, "t": 10, "b": 0},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0, "title": None},
+    )
+    return fig
 
 
 def show(fig: go.Figure) -> None:

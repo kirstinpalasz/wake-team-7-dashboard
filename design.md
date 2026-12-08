@@ -23,16 +23,15 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
 | 3 | Q8: every team in every season | Table | 32 teams to look up |
 | 3 | Q9: does it last? | Table, one row per pair of seasons | Three rows of exact values |
-| 4 | Q10: cover rate against net EPA per play | Scatter plot, one dot per team-season | Two measures against each other |
-| 4 | Q11: cover rate against turnover margin and close-game win rate | Two scatter plots side by side | Directly comparable with Q10 |
-| 4 | Q12: which carries over more? | Table, three measures by three pairs of seasons, small sample marked | Exact values |
+| 4 | Q10 and Q11: cover rate against net EPA per play, turnover margin or close-game win rate | One scatter plot, one dot per team-season, with a choice of measure, a trend line and a team highlight | Compares the three measures on the same footing without three similar charts |
+| 4 | Q12: which carries over more? | Three lines over three pairs of seasons, with a line at 0.20; table in an expander | Shows which measure holds steady; exact values stay available |
 
 | Screen | Headline number tiles (comparison) |
 |---|---|
 | 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs 2025 weeks 1 to 9, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
-| 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
+| 4. What explains it on the field? | Correlation with cover rate for net EPA per play, turnover margin and close-game win rate, each with its carry-over |
 
 The cover page has four evidence cards, one per screen, and one illustrative
 chart (Make the Call) that uses no game data.
@@ -137,17 +136,31 @@ C. Team by team: DET fell from 70.0% in 2023 (20 games) (Q8 - table, all four se
 ```
 SIDEBAR: Game type (All games)
 
-TAKEAWAY: Covering goes with better play and with luck, but per-play efficiency
-carries over most steadily.
+QUESTION 4 · What explains it on the field?                          (eyebrow)
+What separates teams that beat the line?
+[The short answer: efficient play, turnovers and close wins all go with covering,
+ but only per-play efficiency carried over in every season pair.]    (light green card)
 
-[Efficiency link 0.52] [Turnover link 0.45  ] [Close-game link 0.49]
-[128 team-seasons    ] [vs efficiency: -0.07] [vs efficiency: -0.03]
+[Per-play efficiency 0.52 ] [Turnover margin 0.45     ] [Close-game win rate 0.49 ]
+[bar from 0 to 1          ] [bar from 0 to 1          ] [bar from 0 to 1          ]
+[carried over every pair  ] [carried over 1 of 3 pairs] [carried over 1 of 3 pairs]
+ (green edge and number)     (gray)                      (gray)
 
-A. Teams with better per-play efficiency covered more often (0.52)  (Q10 - scatter)
-   Caption explains the scale: 0 = no link, 1 = perfect link
-B. Turnovers (0.45) and close wins (0.49) track covering too        (Q11 - two scatters)
-C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table)
+A. Teams with better per-play efficiency covered more often (0.52)   (Q10, Q11 - one scatter)
+   Measure (o) Efficiency ( ) Turnovers ( ) Close games | Highlight a team | Trend line on/off
+   Dashed line at 50%; the headline, statistic and definition follow the measure
+B. Only efficiency carried over every time: 0.32, 0.35, 0.34         (Q12 - three lines)
+   Dashed line at 0.20; last pair marked as a small sample; exact values in an expander
+
+[WHAT IT MEANS FOR THE LAUNCH                                        (dark panel, green edge)
+ Efficiency is a lead to research, not an edge to sell.
+ What we found | What it does not show (same-season links, prediction not tested)]
 ```
+
+On this page only (Make it yours, #55): the screen opens with its question and
+a short answer, and each measure keeps one color on every chart: turf green for
+efficiency, gray for turnovers, muted tan (#8F7045) for close games, with its
+own dash and marker.
 
 ---
 
@@ -194,6 +207,7 @@ change, with this file updated in the same commit.
 | Exact values someone will look up | A table | `st.dataframe` |
 | A rate against what chance alone would produce | A dot per item over its shaded luck range, with a 50% line | `charts.dot_range` |
 | Two measures against each other | A scatter plot, the correlation stated in the headline | `charts.scatter` |
+| A few correlations over the same steps | One line each, every point labeled, with a reference line | `charts.compare_lines` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
