@@ -547,3 +547,47 @@ def test_ac18_turnover_close_game_links_reconcile(engine):
         assert row["team_seasons"] == n == 128, measure
         assert row["correlation"] == pytest.approx(expected), measure
         assert round(row["correlation"], 2) == target, measure
+
+
+# --- Issue #15: carry-over of the on-field measures ------------------------
+
+
+def test_ac19_onfield_carryover_reconciles(engine):
+    """AC-19: year-to-year carry-over reads, for 2023 to 2024, 2024 to 2025
+    and 2025 to 2026: net EPA per play 0.32, 0.35, 0.34; turnover margin per
+    game 0.13, 0.30, -0.16; close-game win rate 0.39, -0.07, 0.07. Each one
+    equals PostgreSQL's own corr() over the independent team-season measures
+    in ON_FIELD_SQL, and the 2025-26 pair is marked as a small sample."""
+    df = metrics.on_field_carry_over(engine)
+    assert list(dict.fromkeys(df["measure"])) == [m for m, _ in metrics.ON_FIELD_MEASURES]
+    for measure, column, targets in [
+        ("net_epa_per_play", "net_epa", [0.32, 0.35, 0.34]),
+        ("turnover_margin_per_game", "turnover_margin", [0.13, 0.30, -0.16]),
+        ("close_game_win_rate", "close_win_rate", [0.39, -0.07, 0.07]),
+    ]:
+        rows = df[df["measure"] == measure]
+        assert [(r.from_season, r.to_season) for r in rows.itertuples()] == PAIRS, measure
+        assert [round(c, 2) for c in rows["correlation"]] == targets, measure
+        assert list(rows["teams"]) == [32, 32, 32], measure
+        assert list(rows["small_sample"]) == [False, False, True], measure
+        for row in rows.itertuples():
+            expected = scalar(
+                engine,
+                ON_FIELD_SQL
+                + f"SELECT corr(a.{column}, b.{column}) FROM team_seasons a"
+                " JOIN team_seasons b ON a.team = b.team"
+                " AND a.season = :f AND b.season = :t",
+                {"f": row.from_season, "t": row.to_season},
+            )
+            assert row.correlation == pytest.approx(expected), (measure, row.pair_label)
+            teams = scalar(
+                engine,
+                ON_FIELD_SQL
+                + f"SELECT count(*) FROM team_seasons a"
+                " JOIN team_seasons b ON a.team = b.team"
+                " AND a.season = :f AND b.season = :t"
+                f" WHERE a.{column} IS NOT NULL AND b.{column} IS NOT NULL",
+                {"f": row.from_season, "t": row.to_season},
+            )
+            assert row.teams == teams, (measure, row.pair_label)
+        assert rows.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)", measure

@@ -470,3 +470,37 @@ def cover_rate_links(
             "team_seasons": len(both),
         })
     return pd.DataFrame(rows)
+
+
+def on_field_carry_over(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    by_season: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Which on-field measure carries over from one season to the next?
+    (screen 4, Q12): skill repeats, luck does not.
+
+    For each measure in ON_FIELD_MEASURES, in that order, its year-to-year
+    carry-over as carry_over() computes it: the Pearson correlation (-1 to
+    1) across the teams present in both seasons of each back-to-back pair.
+    One row per measure per pair, pairs in season order: measure (column
+    name), label (on-screen name), from_season, to_season, pair_label,
+    correlation, teams and small_sample.
+
+    When by_season is given, game_types is ignored: pass a by_season built
+    with the same game_types, or the figures will match the wrong filter.
+
+    by_season: team_on_field_by_season's result, when the caller already has
+    it, to save a second trip to the database.
+    """
+    if by_season is None:
+        by_season = team_on_field_by_season(engine, game_types)
+    frames = [
+        carry_over(by_season, column).assign(measure=column, label=label)
+        for column, label in ON_FIELD_MEASURES
+    ]
+    df = pd.concat(frames, ignore_index=True)
+    return df[[
+        "measure", "label", "from_season", "to_season", "pair_label",
+        "correlation", "teams", "small_sample",
+    ]]
