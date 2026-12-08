@@ -140,6 +140,20 @@ def pick_team(point: dict) -> None:
 
 
 def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float, worst_first: bool = False):
+def season_table(by_season: pd.DataFrame):
+    """One row per team (A to Z), one column per season, cells "70.0% (20 games)",
+    each tinted red (0%) through white (50%) to green (100%) by its cover rate."""
+    cells = by_season.assign(cell=[
+        with_games(pct(r), g) for r, g in zip(by_season["cover_rate"], by_season["games"])
+    ])
+    wide = cells.pivot(index="team", columns="season", values="cell").fillna("")
+    rates = by_season.pivot(index="team", columns="season", values="cover_rate")
+    wide.columns = rates.columns = [metrics.season_label(s) for s in wide.columns]
+    wide = wide.rename_axis("Team").reset_index()
+    return charts.gradient_table(wide, rates.reset_index(drop=True))
+
+
+def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
     """One ranked bar chart of cover rates, each bar in its team's primary
     color (the label names the team). `top` fixes the axis so the best and
     worst charts share one scale. `focus` is the chart's headline team."""
@@ -150,6 +164,7 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float, worst_first: b
     fig = charts.ranked_bar(data, "team", "rate", kind="percent",
                             highlight=with_games(focus["team"], focus["games"]), colors=colors,
                             worst_first=worst_first)
+                            highlight=with_games(focus["team"], focus["games"]), colors=colors)
     fig.update_xaxes(range=[0, top])
     return fig
 
@@ -183,6 +198,7 @@ dog_ml = by_role.loc["Underdog", "profit"] / by_role.loc["Underdog", "bets"]
 # (wk 1–9) compares 17 games with 8 or 9 and is only an early read.
 full_pairs = lasting[lasting["to_season"] < metrics.ALL_SEASONS[-1]]
 near_zero = bool((full_pairs["correlation"].abs() < NEAR_ZERO).all())
+near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
 charts.eyebrow("QUESTION 3 · Which teams beat the market?")
 if near_zero:
     charts.takeaway("Beating the line one season has said almost nothing about the next.")
@@ -239,6 +255,18 @@ CARDS = [
      f"Teams ranked by profit per {DOLLAR}100 bet against the spread."),
 ]
 charts.kpi_cards(CARDS)
+# Three cards in the style of screen 4's: white, a gray top border.
+st.html(f"""<style>
+[class*="st-key-team_card_"] {{ background: #FFFFFF; border-top: 0.3rem solid {charts.NEUTRAL}; }}
+[class*="st-key-team_card_"] [data-testid="stMetricValue"] {{
+  font-family: Oswald, sans-serif; font-weight: 700; font-size: 2.2rem;
+}}
+</style>""")
+for i, (box, (title, tiles, note)) in enumerate(zip(st.columns(3), CARDS)):
+    with box.container(border=True, key=f"team_card_{i}", height="stretch"):
+        st.subheader(title, anchor=False)
+        charts.kpi_row(tiles)
+        st.caption(note)
 st.caption(
     f"Profit per {DOLLAR}100 bet over every game the team played, {span}, {games}. "
     f"Spread bets are priced at the standard -110 (a win pays {DOLLAR}90.91), since "

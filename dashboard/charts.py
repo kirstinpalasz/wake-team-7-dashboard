@@ -106,6 +106,16 @@ def gradient_table(text: pd.DataFrame, rates: pd.DataFrame, thin: pd.DataFrame |
                 f"color: {NEUTRAL}" if m
                 else f"background-color: {c}; color: {TEXT}" if (c := rate_color(r)) else ""
                 for r, m in zip(rates[column], muted)
+def gradient_table(text: pd.DataFrame, rates: pd.DataFrame):
+    """A table to pass to st.dataframe: `text` as shown, each cell whose
+    column is in `rates` tinted by its rate on the red-to-green scale (the
+    rows of both line up). Other columns, such as a label, stay plain."""
+    def css(frame: pd.DataFrame) -> pd.DataFrame:
+        out = pd.DataFrame("", index=frame.index, columns=frame.columns)
+        for column in rates.columns:
+            out[column] = [
+                f"background-color: {c}; color: {TEXT}" if (c := rate_color(r)) else ""
+                for r in rates[column]
             ]
         return out
     return text.style.apply(css, axis=None)
@@ -248,6 +258,9 @@ def ranked_bar(
     takes the smallest items instead and puts the smallest at the top.
     """
     data = df.nsmallest(top, value) if worst_first else df.nlargest(top, value)
+    value, so the chart needs no axis numbers or gridlines.
+    """
+    data = df.nlargest(top, value)
     if colors is not None:
         colors = [colors.get(item, NEUTRAL) for item in data[label]]
     else:
