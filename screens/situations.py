@@ -29,6 +29,8 @@ PHRASE = {
     "Home team outdoors": "outdoor home teams",
 }
 FULL_SEASONS = [2023, 2024, 2025]
+SHOWN = 3  # situations on the chart: the furthest from 50%
+WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 # Season cell tints in the bottom table: green above 50%, orange below.
 ABOVE_EVEN = "#CDE8D6"
 BELOW_EVEN = "#FADFC2"
@@ -58,15 +60,16 @@ def choose_seasons() -> tuple[tuple[int, ...], str]:
     return chosen, "seasons " + ", ".join(metrics.season_label(s) for s in chosen)
 
 
-def lean_table(sit: pd.DataFrame) -> tuple[pd.DataFrame, int]:
-    """One row per situation with its cover rate in each full season, and how
-    many situations fall on the same side of 50% in all three."""
+def lean_table(sit: pd.DataFrame) -> tuple[pd.DataFrame, set[str]]:
+    """One row per situation with its cover rate in each full season, and the
+    situations that fall on the same side of 50% in all three."""
     rows = []
-    same_lean = 0
+    same_lean = set()
     for name in LABEL:
         by_season = sit[(sit["situation"] == name) & sit["season"].isin(FULL_SEASONS)]
         rates = by_season.set_index("season")["cover_rate"]
-        same_lean += bool((rates > 0.5).all() or (rates < 0.5).all())
+        if (rates > 0.5).all() or (rates < 0.5).all():
+            same_lean.add(name)
         rows.append({
             "Situation": LABEL[name],
             **{str(s): charts.fmt(rates[s], "percent") for s in FULL_SEASONS},
@@ -94,8 +97,11 @@ overall = overall.sort_values("gap", ascending=False)  # furthest from 50% first
 
 outside = int(((overall["cover_rate"] < overall["luck_low"])
                | (overall["cover_rate"] > overall["luck_high"])).sum())
-lean, same_lean = lean_table(sit)
+lean, leaning = lean_table(sit)
+same_lean = len(leaning)
 furthest = metrics.furthest_from_even(overall)
+# The chart shows the three furthest from 50% (more if a tie reaches past third).
+shown = overall.head(max(SHOWN, len(furthest)))
 home = overall[overall["situation"] == "Home team"].iloc[0]
 total = len(overall)
 
@@ -129,14 +135,15 @@ charts.headline(
     f"Furthest from 50%: {' and '.join(names)}, "
     f"{'tied at' if len(names) > 1 else 'at'} {rate_text}, {luck_text}",
     f"Cover rate of the side each situation singles out, {span}, "
-    f"{filters.games_words(game_types)}, pushes left out. Shaded band: luck range. Picking the most "
-    "extreme of six rates is a lenient test: if even that one stays inside its "
-    "range, no situation shows a pattern beyond chance.",
+    f"{filters.games_words(game_types)}, pushes left out: the {WORDS[len(shown)]} of {WORDS[total]} "
+    "situations furthest from 50%. Shaded band: luck range. Picking the most extreme of "
+    f"{WORDS[total]} rates is a lenient test: if even those stay inside their ranges, no "
+    "situation shows a pattern beyond chance.",
 )
 chart = pd.DataFrame({
-    "situation": [f"{LABEL[s]} ({g:,} games)" for s, g in zip(overall["situation"], overall["games"])],
-    "rate": overall["cover_rate"].to_numpy(),
-    "games": overall["games"].to_numpy(),
+    "situation": [f"{LABEL[s]} ({g:,} games)" for s, g in zip(shown["situation"], shown["games"])],
+    "rate": shown["cover_rate"].to_numpy(),
+    "games": shown["games"].to_numpy(),
 })
 tied = {f"{LABEL[s]} ({g:,} games)" for s, g in zip(furthest["situation"], furthest["games"])}
 charts.show(charts.dot_range(chart, "situation", "rate", "games", highlight=sorted(tied)))
@@ -147,6 +154,8 @@ charts.headline(
     if same_lean == 0
     else f"{same_lean} of {total} situations lean the same way in all three full seasons",
     f"Cover rate by full season, 2023 to 2025, {filters.games_words(game_types)}, "
-    "pushes left out. Green: above 50%. Orange: below 50%.",
+    "pushes left out. Green: above 50%. Orange: below 50%."
+    + (f" Even the {WORDS[len(shown)]} furthest from 50% switch sides from season to season."
+       if leaning.isdisjoint(shown["situation"]) else ""),
 )
 st.dataframe(lean.style.map(shade, subset=[str(s) for s in FULL_SEASONS]), hide_index=True, width="stretch", height="content")
