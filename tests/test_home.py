@@ -35,7 +35,7 @@ def test_home_efficiency_link_matches_sql(engine, home):
 
 
 @pytest.mark.parametrize("button, opens", [
-    ("Explore Market Efficiencies", "Favorite cover rate, all seasons"),
+    ("Explore Market Efficiencies", "Favorites cover (all seasons)"),
     ("Explore Betting Opportunities", "Home team cover rate"),
     ("Explore Team Performance", "Carry-over, latest pair"),
     ("Explore In-Game Insights", "Efficiency link"),
