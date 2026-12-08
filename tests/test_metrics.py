@@ -667,3 +667,169 @@ def test_ac12_regular_season_top_team(engine):
         "   OR (away_team = 'PIT' AND result < spread_line))",
     )
     assert (top["covers"], top["games"]) == (covers, games)
+
+
+# --- Weeks filter and favorite/underdog results (screen 3, question 14) ----
+
+def test_ac24_weeks_filter_team_cover_rate_reconciles(engine):
+    """AC-24: given all games, all seasons and weeks 1 to 9, DET covered most
+    often (67.7%, 31 games) and NO least often (29.4%, 34); each team's
+    figure equals an independent count limited to those weeks."""
+    df = metrics.team_cover_rate(engine, weeks=(1, 9))
+    assert df.iloc[0]["team"] == "DET" and round(df.iloc[0]["cover_rate"], 3) == 0.677
+    assert df.iloc[0]["games"] == 31
+    assert df.iloc[-1]["team"] == "NO" and round(df.iloc[-1]["cover_rate"], 3) == 0.294
+    assert df.iloc[-1]["games"] == 34
+    for _, row in df.iterrows():
+        where = ("WHERE :t IN (home_team, away_team) AND result <> spread_line"
+                 " AND week BETWEEN 1 AND 9")
+        covers = scalar(engine, "SELECT count(*) FROM game " + where + " AND ("
+                        " (home_team = :t AND result > spread_line)"
+                        " OR (away_team = :t AND result < spread_line))", {"t": row["team"]})
+        games = scalar(engine, "SELECT count(*) FROM game " + where, {"t": row["team"]})
+        assert (row["covers"], row["games"]) == (covers, games), row["team"]
+
+
+def test_weeks_default_keeps_every_week(engine, teams):
+    """The Weeks filter's default (weeks 1 to 22) changes nothing: AC-11 holds."""
+    pd.testing.assert_frame_equal(metrics.team_cover_rate(engine, weeks=metrics.ALL_WEEKS), teams)
+
+
+def independent_roles(engine) -> pd.DataFrame:
+    """Favorite and underdog results per team, worked out in Python from the
+    raw games rather than in SQL: the favorite is the side the spread
+    favors; a moneyline win pays the American odds on $100, a loss costs
+    $100 and a tie returns the stake."""
+    games = metrics.read_sql(engine, """
+        SELECT home_team, away_team, spread_line, result, home_moneyline, away_moneyline
+        FROM game WHERE result IS NOT NULL""")
+    rows = []
+    for g in games.itertuples():
+        for team, fav, margin, odds in [
+            (g.home_team, g.spread_line > 0, g.result, g.home_moneyline),
+            (g.away_team, g.spread_line < 0, -g.result, g.away_moneyline),
+        ]:
+            spread_margin = margin - (g.spread_line if team == g.home_team else -g.spread_line)
+            covered = None if spread_margin == 0 else int(spread_margin > 0)
+            if margin == 0:
+                profit = 0.0
+            elif margin < 0:
+                profit = -100.0
+            else:
+                profit = float(odds) if odds > 0 else 10000.0 / abs(odds)
+            rows.append({"team": team, "role": "Favorite" if fav else "Underdog",
+                         "covered": covered, "profit": profit})
+    raw = pd.DataFrame(rows)
+    out = raw.groupby(["team", "role"]).agg(
+        covers=("covered", "sum"), ats_games=("covered", "count"),
+        bets=("profit", "size"), profit=("profit", "sum"),
+    ).reset_index()
+    return out
+
+
+@pytest.fixture(scope="module")
+def roles(engine):
+    return metrics.team_role_results(engine)
+
+
+def test_team_roles_reconcile(engine, roles):
+    """Every team's favorite and underdog results (spread and moneyline)
+    equal the independent answer worked out in Python."""
+    ind = independent_roles(engine).set_index(["team", "role"])
+    got = roles.set_index(["team", "role"])
+    assert len(got) == 64 and set(got.index) == set(ind.index)
+    for key, row in got.iterrows():
+        exp = ind.loc[key]
+        assert (row["covers"], row["ats_games"], row["bets"]) == (
+            exp["covers"], exp["ats_games"], exp["bets"]), key
+        assert row["profit"] == pytest.approx(exp["profit"], abs=0.01), key
+        assert row["cover_rate"] == pytest.approx(row["covers"] / row["ats_games"])
+        assert row["profit_per_100"] == pytest.approx(row["profit"] / row["bets"])
+
+
+def test_ac25_league_favorites_and_underdogs(roles):
+    """AC-25: given all games and all seasons, favorites covered 51.1% and
+    underdogs 48.9% (966 games each, pushes left out); $100 on every
+    favorite's moneyline lost $0.38 per bet and on every underdog's lost
+    $10.37 (991 bets each)."""
+    total = roles.groupby("role")[["covers", "ats_games", "bets", "profit"]].sum()
+    for role, cover, profit in [("Favorite", 0.511, -0.38), ("Underdog", 0.489, -10.37)]:
+        r = total.loc[role]
+        assert r["ats_games"] == 966 and r["bets"] == 991
+        assert round(r["covers"] / r["ats_games"], 3) == cover
+        assert round(r["profit"] / r["bets"], 2) == profit
+
+
+def test_ac26_team_role_values(roles):
+    """AC-26: given all games and all seasons, CHI covered 65.0% as the
+    favorite (20 games); GB 59.3% as the underdog (27); $100 on PIT's
+    moneyline as the underdog won $34.48 per bet (33 bets), and on TEN's as
+    the favorite lost $68.11 (10 bets)."""
+    r = roles.set_index(["team", "role"])
+    assert round(r.loc[("CHI", "Favorite"), "cover_rate"], 3) == 0.650
+    assert r.loc[("CHI", "Favorite"), "ats_games"] == 20
+    assert round(r.loc[("GB", "Underdog"), "cover_rate"], 3) == 0.593
+    assert r.loc[("GB", "Underdog"), "ats_games"] == 27
+    assert round(r.loc[("PIT", "Underdog"), "profit_per_100"], 2) == 34.48
+    assert r.loc[("PIT", "Underdog"), "bets"] == 33
+    assert round(r.loc[("TEN", "Favorite"), "profit_per_100"], 2) == -68.11
+    assert r.loc[("TEN", "Favorite"), "bets"] == 10
+
+
+def test_team_roles_follow_filters(engine):
+    """Game type, Seasons and Weeks narrow the role results the same way
+    they narrow team cover rate: one side's ATS games sum to the cover-rate
+    games, and a week range past the regular season under Regular season
+    only leaves nothing."""
+    args = {"game_types": ("REG",), "seasons": (2024,), "weeks": (1, 9)}
+    roles = metrics.team_role_results(engine, **args)
+    covers = metrics.team_cover_rate(engine, **args)
+    assert roles["ats_games"].sum() == covers["games"].sum()
+    assert roles["covers"].sum() == covers["covers"].sum()
+    assert metrics.team_role_results(engine, game_types=("REG",), weeks=(19, 22)).empty
+
+
+# --- One team, game by game (screen 3, question 15) -------------------------
+
+def test_ac27_team_games_det(engine):
+    """AC-27: given all games, all seasons and all weeks, DET played 63 games:
+    covered 37, missed 24, 2 pushes. Its first game (2023 week 1, at KC) had
+    DET getting 4.0 points and covered; its latest (2026 week 9, at MIA) had
+    DET giving 6.5 and covered."""
+    df = metrics.team_games(engine, "DET")
+    assert len(df) == 63
+    assert (df["covered"] == 1).sum() == 37
+    assert (df["covered"] == 0).sum() == 24
+    assert df["covered"].isna().sum() == 2
+    first, last = df.iloc[0], df.iloc[-1]
+    assert (first["season"], first["week"], first["opponent"], first["spread"]) == (2023, 1, "KC", 4.0)
+    assert first["covered"] == 1
+    assert (last["season"], last["week"], last["opponent"], last["spread"]) == (2026, 9, "MIA", -6.5)
+    assert last["covered"] == 1
+    assert list(df["gameday"]) == sorted(df["gameday"])
+
+
+def test_team_games_reconcile_with_team_cover_rate(engine, teams):
+    """For every team, its game-by-game covers and non-push games add up to
+    its row in team_cover_rate; the same holds under the Weeks filter."""
+    by_team = teams.set_index("team")
+    for team in by_team.index:
+        g = metrics.team_games(engine, team)
+        assert (g["covered"] == 1).sum() == by_team.loc[team, "covers"], team
+        assert g["covered"].notna().sum() == by_team.loc[team, "games"], team
+    early = metrics.team_cover_rate(engine, weeks=(1, 9)).set_index("team")
+    g = metrics.team_games(engine, "DET", weeks=(1, 9))
+    assert g["covered"].notna().sum() == early.loc["DET", "games"]
+    assert g["week"].between(1, 9).all()
+
+
+def test_spread_profit_reconciles(engine, roles):
+    """Spread profit at the standard -110 price: a cover pays 100 x 100 / 110
+    on $100, a miss costs $100, a push returns the stake. Every team's
+    total, by role, equals the same sum worked out in Python from its
+    covers, misses and pushes."""
+    for _, row in roles.iterrows():
+        misses = row["ats_games"] - row["covers"]
+        expected = row["covers"] * 10000 / 110 - misses * 100
+        assert row["spread_profit"] == pytest.approx(expected, abs=0.01), row["team"]
+        assert row["spread_profit_per_100"] == pytest.approx(expected / row["bets"])

@@ -24,6 +24,8 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
 | 3 | Q8: every team in every season | Table | 32 teams to look up |
 | 3 | Q9: does it last? | Table, one row per pair of seasons | Three rows of exact values |
+| 3 | Q14: each team as favorite and as underdog | Two dot charts side by side (spread cover rate vs 50%; moneyline profit per $100 vs $0), one row per team, favorite dot in the accent, underdog dot gray, joined by a thin line, legend on top. Spread rows by overall cover rate, best first, with that rate at the right end of each row; moneyline rows by overall profit per $100, most profitable first, with that overall figure at the right end of each row (green when positive, red when negative) | Compares two roles for 32 teams; the moneyline order answers "who made money" at a glance |
+| 3 | Q15: one team, game by game | Team picker, then a line of the team's spread in date order with a dot per game: accent green covered, red did not cover, gray push; dashed line at 0 | Change over time, with each game's outcome on the line |
 | 4 | Q10: cover rate against net EPA per play | Scatter plot, one dot per team-season | Two measures against each other |
 | 4 | Q11: cover rate against turnover margin and close-game win rate | Two scatter plots side by side | Directly comparable with Q10 |
 | 4 | Q12: which carries over more? | Table, three measures by three pairs of seasons, small sample marked | Exact values |
@@ -32,7 +34,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 |---|---|
 | 1. How accurate is the market? | All-season favorite cover rate (vs 50%); 2026 rate (vs 2025 weeks 1 to 9); 2026 average miss (vs 2025); seasons outside their luck range (of 4) |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
-| 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
+| 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before). Second row, profit per $100 bet with the bet count below: moneyline most and least profitable team; spread (at −110) most and least profitable team; the "most" tiles' notes in green, the "least" tiles' in red (the words say which, too); a caption states the −110 price |
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
 
 The cover page has no charts; its three tiles are the tests behind the verdict.
@@ -102,7 +104,7 @@ B. No situation leans the same way in all three full seasons      (Q5 - table)
 #### 3. Which teams beat the market?
 
 ```
-SIDEBAR: Game type (All games), Seasons (all)
+SIDEBAR: Game type (All games), Seasons (all), Weeks (1 to 22)
 
 TAKEAWAY: Beating the line one season has said almost nothing about the next.
 
@@ -110,6 +112,11 @@ TAKEAWAY: Beating the line one season has said almost nothing about the next.
 [vs 50%: +10.7  ] [vs 50%: -14.9   ] [vs 2024-25: +0.07       ] [vs 2024-25: +1         ]
 
 A. DET covered most (60.7%), TEN least (35.1%)         (Q7 - two ranked bars, side by side)
+D. On the moneyline, backing underdogs lost $10.37 per  (Q14 - two dot charts side by side:
+   $100 bet; backing favorites lost $0.38                  spread vs 50%, moneyline vs $0)
+E. [Team: DET v]                                        (Q15 - picker, then the line below)
+   DET covered 37 of 61 games (60.7%), favored in 51 of 63
+   (spread by game, green = covered, red = did not, gray = push)
 B. Carry-over stayed near zero: 0.10, -0.08, -0.01     (Q9 - table, 2025-26 "small sample")
 C. Team by team: DET fell from 70.0% in 2023 (20 games) (Q8 - table, all four seasons)
    to 42.9% in 2026 (through week 9) (7 games)
