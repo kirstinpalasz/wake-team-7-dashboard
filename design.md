@@ -22,7 +22,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 2 | Q4 and Q6: the situations furthest from 50% | Dot and luck range, the three of six situations furthest from 50%, furthest at the top | Shows the strongest-looking patterns are still within luck |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
 | 3 | Q7: five best and five worst teams | Two ranked bar charts, game counts in the labels | Ranking by size |
-| 3 | Q8: every team in every season | Table | 32 teams to look up |
+| 3 | Q8: every team in every season | Table, each season cell shaded on a red-to-green scale by its cover rate: red at 0%, white at 50%, green at 100% (light tints, dark text) | 32 teams to look up; the shading shows good and bad seasons at a glance |
 | 3 | Q9: does it last? | Table, one row per pair of seasons | Three rows of exact values |
 | 3 | Q14: each team as favorite and as underdog | Two dot charts side by side (spread cover rate vs 50%; moneyline profit per $100 vs $0), one row per team, favorite dot in the accent, underdog dot gray, joined by a thin line, legend on top. Spread rows by overall cover rate, best first, with that rate at the right end of each row; moneyline rows by overall profit per $100, most profitable first, with that overall figure at the right end of each row (green when positive, red when negative) | Compares two roles for 32 teams; the moneyline order answers "who made money" at a glance |
 | 3 | Q15: one team, game by game | Team picker, then a line of the team's spread in date order with a dot per game: accent green covered, red did not cover, gray push; dashed line at 0 | Change over time, with each game's outcome on the line |
@@ -33,7 +33,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 |---|---|
 | 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs the 2023–2025 rate weighted by games, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
-| 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before). Second row, profit per $100 bet with the bet count below: moneyline most and least profitable team; spread (at −110) most and least profitable team; the "most" tiles' notes in green, the "least" tiles' in red (the words say which, too); a caption states the −110 price |
+| 3. Which teams beat the market? | Three white cards in screen 4's style, side by side: "Does covering last?" (latest carry-over and top-eight teams staying above 50%, each "vs prior pair"); "Moneyline" (most and least profitable team per $100 bet, green and red chips); "Spread at −110" (the same for the spread). The best and worst cover rates are in the headline over the best/worst bars
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play, turnover margin and close-game win rate, each with its carry-over |
 
 The cover page has four evidence cards, one per screen, and one illustrative
@@ -197,9 +197,12 @@ change, with this file updated in the same commit.
 
 ### Page
 
-- Each screen opens with one sentence stating the main takeaway, then a row
-  of three or four headline numbers (`charts.kpi_row`), each shown against a
-  comparison: last year, a target, or the average.
+- Each of the four screens opens the same way: its question above
+  (`charts.eyebrow`, "QUESTION n · ..."), one sentence stating the main
+  takeaway, and a green "So what" box saying what it means for the decision
+  (`charts.takeaway_card`). Then a row of three or four headline numbers
+  (`charts.kpi_row`), each shown against a comparison: last year, a target,
+  or the average.
 - Then one section per framed question, in the order the stakeholder's
   decision needs them.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults

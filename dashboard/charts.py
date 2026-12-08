@@ -31,6 +31,27 @@ CHALK = "#F4F6F1"
 BAND = "#E3E6E9"  # the shaded luck range behind a rate
 DOT = "#6B7480"  # neutral gray for a dot, dark enough to read on the band
 
+# Red-to-green scale for rate tables: 0% red, 50% plain white, 100% green.
+# Light enough at both ends for dark text to stay readable on every cell.
+GRADIENT_LOW = "#D9776F"
+GRADIENT_MID = "#FFFFFF"
+GRADIENT_HIGH = "#5FB389"
+
+# Each team's primary color, for charts that name teams (the best and worst
+# teams). The database holds no team colors; these are the teams' standard
+# primary colors. A chart that uses them says which team each bar is, so the
+# color is never the only label.
+TEAM_COLORS = {
+    "ARI": "#97233F", "ATL": "#A71930", "BAL": "#241773", "BUF": "#00338D",
+    "CAR": "#0085CA", "CHI": "#0B162A", "CIN": "#FB4F14", "CLE": "#311D00",
+    "DAL": "#003594", "DEN": "#FB4F14", "DET": "#0076B6", "GB": "#203731",
+    "HOU": "#03202F", "IND": "#002C5F", "JAX": "#006778", "KC": "#E31837",
+    "LA": "#003594", "LAC": "#0080C6", "LV": "#000000", "MIA": "#008E97",
+    "MIN": "#4F2683", "NE": "#002244", "NO": "#D3BC8D", "NYG": "#0B2265",
+    "NYJ": "#125740", "PHI": "#004C54", "PIT": "#FFB612", "SEA": "#002244",
+    "SF": "#AA0000", "TB": "#D50A0A", "TEN": "#4B92DB", "WAS": "#5A1414",
+}
+
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
 _D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "cents": "$,.2f",
@@ -41,6 +62,49 @@ _PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "cents": "$
 
 def _kind(kind: str, largest: float) -> str:
     return "cents" if kind == "money" and abs(largest) < 10 else kind
+
+
+def _blend(a: str, b: str, share: float) -> str:
+    """The color `share` of the way from a to b (both "#RRGGBB")."""
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * share):02X}" for x, y in zip(ca, cb))
+
+
+def rate_color(rate: float) -> str:
+    """A rate's place on the red-to-green scale: GRADIENT_LOW at 0%,
+    GRADIENT_MID at 50%, GRADIENT_HIGH at 100%, blended in between. Rates
+    outside 0 to 1 take the nearer end; a missing rate gets no color ("")."""
+    if rate is None or pd.isna(rate):
+        return ""
+    rate = min(max(float(rate), 0.0), 1.0)
+    if rate <= 0.5:
+        return _blend(GRADIENT_LOW, GRADIENT_MID, rate / 0.5)
+    return _blend(GRADIENT_MID, GRADIENT_HIGH, (rate - 0.5) / 0.5)
+
+
+def rate_text_color(rate: float) -> str:
+    """The red-to-green scale for text, dark enough to read on the page:
+    NEGATIVE red at 0%, DOT gray at 50%, the ACCENT green at 100%."""
+    rate = min(max(float(rate), 0.0), 1.0)
+    if rate <= 0.5:
+        return _blend(NEGATIVE, DOT, rate / 0.5)
+    return _blend(DOT, ACCENT, (rate - 0.5) / 0.5)
+
+
+def gradient_table(text: pd.DataFrame, rates: pd.DataFrame):
+    """A table to pass to st.dataframe: `text` as shown, each cell whose
+    column is in `rates` tinted by its rate on the red-to-green scale (the
+    rows of both line up). Other columns, such as a label, stay plain."""
+    def css(frame: pd.DataFrame) -> pd.DataFrame:
+        out = pd.DataFrame("", index=frame.index, columns=frame.columns)
+        for column in rates.columns:
+            out[column] = [
+                f"background-color: {c}; color: {TEXT}" if (c := rate_color(r)) else ""
+                for r in rates[column]
+            ]
+        return out
+    return text.style.apply(css, axis=None)
 
 
 def fmt(value, kind: str) -> str:
@@ -146,16 +210,21 @@ def ranked_bar(
     kind: str = "money",
     highlight: str | None = None,
     top: int = 10,
+    colors: dict[str, str] | None = None,
 ) -> go.Figure:
     """Items ranked by size: horizontal bars, largest at the top.
 
     The highlighted item (the largest, unless named) gets the accent color;
-    the rest stay neutral. Each bar carries its value, so the chart needs no
-    axis numbers or gridlines.
+    the rest stay neutral. Given `colors` (item -> color), each bar takes its
+    own color instead, neutral gray when it has none. Each bar carries its
+    value, so the chart needs no axis numbers or gridlines.
     """
     data = df.nlargest(top, value)
-    focus = highlight if highlight is not None else data.iloc[0][label]
-    colors = [ACCENT if item == focus else NEUTRAL for item in data[label]]
+    if colors is not None:
+        colors = [colors.get(item, NEUTRAL) for item in data[label]]
+    else:
+        focus = highlight if highlight is not None else data.iloc[0][label]
+        colors = [ACCENT if item == focus else NEUTRAL for item in data[label]]
     d3 = _D3[_kind(kind, data[value].abs().max())]
     fig = px.bar(data, x=value, y=label, orientation="h")
     fig.update_traces(
@@ -265,13 +334,14 @@ def role_dots(
     total: str | None = None,
 ) -> go.Figure:
     """One row per item, two dots joined by a thin line: the favorite's value
-    in the accent color, the underdog's in neutral gray, against a dashed
+    in the accent green, the underdog's in red, against a dashed
     reference line (50% for a cover rate, $0 for profit). A legend names the
     two dots, so color never carries the meaning alone. Rows keep the order
     they arrive in, first at the top. `games` names the columns holding each
     dot's game count, for the hover text. `total`, if given, names a column
     whose value is written at the right end of each row ("+$19.62"), under
-    an "Overall" heading. `measure` is stored in the layout's meta so tests
+    an "Overall" heading: money green when up and red when down, a rate on
+    the red-to-green text scale. `measure` is stored in the layout's meta so tests
     can tell the charts apart.
     """
     d3 = _D3["cents" if kind == "money" else kind]
@@ -284,7 +354,7 @@ def role_dots(
                     hoverinfo="skip", showlegend=False)
     for column, name, color, count in [
         (favorite, "As favorite", ACCENT, games[0] if games else None),
-        (underdog, "As underdog", DOT, games[1] if games else None),
+        (underdog, "As underdog", NEGATIVE, games[1] if games else None),
     ]:
         extra = " (%{customdata:,} games)" if count else ""
         fig.add_scatter(
@@ -306,11 +376,15 @@ def role_dots(
     if total:
         for item, value in zip(df[label], df[total]):
             sign = "+" if value >= 0 else "−"
-            text = f"{sign}${abs(value):,.2f}" if kind == "money" else fmt(value, kind)
+            if kind == "money":
+                text = f"{sign}${abs(value):,.2f}"
+                color = ACCENT if value >= 0 else NEGATIVE
+            else:
+                text = fmt(value, kind)
+                color = rate_text_color(value)
             fig.add_annotation(
                 x=1.0, xref="paper", xanchor="left", xshift=10, y=item, yref="y",
-                text=text, showarrow=False,
-                font={"color": ACCENT if value >= 0 else NEGATIVE, "size": 13},
+                text=text, showarrow=False, font={"color": color, "size": 13},
             )
         fig.add_annotation(
             x=1.0, xref="paper", xanchor="left", xshift=10, y=1.0, yref="paper",

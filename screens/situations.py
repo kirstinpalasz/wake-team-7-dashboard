@@ -105,12 +105,22 @@ shown = overall.head(max(SHOWN, len(furthest)))
 home = overall[overall["situation"] == "Home team"].iloc[0]
 total = len(overall)
 
+charts.eyebrow("QUESTION 2 · Where does the market get it wrong?")
 if outside == 0 and same_lean == 0:
     charts.takeaway("No game situation shows a pattern beyond chance.")
+    charts.takeaway_card(
+        "<b>So what:</b> Home field, short rest, division games and indoor play all "
+        "cover about as often as chance explains, and none leans the same way every "
+        "season. None of them is an edge to sell."
+    )
 else:
     charts.takeaway(
         f"{outside} of {total} situations lie outside their luck range and "
         f"{same_lean} of {total} lean the same way in all three full seasons."
+    )
+    charts.takeaway_card(
+        "<b>So what:</b> At least one situation stands out from chance. Look closer, "
+        "season by season, before treating it as an edge."
     )
 
 charts.kpi_row([
