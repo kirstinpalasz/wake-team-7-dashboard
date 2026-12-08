@@ -1,7 +1,7 @@
 """The Beat the Line dashboard. Run it with:  streamlit run streamlit_app.py
 
-The app opens on the cover page: the database's name and the stakeholder
-brief, word for word. The screens that answer the brief's questions are built
+The app opens on the homepage (dashboard/home.py): the ruling, the evidence
+behind it, and the stakeholder brief, word for word. The screens that answer the brief's questions are built
 as design.md draws them, one Issue at a time.
 
 Rule for a public app on a shared login: no box where a viewer can type SQL.
@@ -12,10 +12,9 @@ from pathlib import Path
 
 import streamlit as st
 
-from dashboard import verdict
+from dashboard import home
 
 ROOT = Path(__file__).parent
-BRIEF = ROOT / "briefs" / "stakeholder-email.md"
 
 st.set_page_config(
     page_title="Beat the Line",
@@ -27,14 +26,8 @@ st.logo(str(ROOT / "assets" / "endzone_logo.png"), size="large")
 
 
 def cover() -> None:
-    """The cover page: no filters, tiles or charts (design.md, Cover)."""
-    st.title("Beat the Line")
-    st.markdown("Database: `endzone`")
-    verdict.show()
-    st.divider()
-    st.subheader("The question we were asked")
-    # Two trailing spaces keep the brief's own line breaks (From, To, Subject).
-    st.markdown(BRIEF.read_text(encoding="utf-8").replace("\n", "  \n"))
+    """The homepage (design.md, Cover); its cards open the four screens."""
+    home.show({page.url_path: page for page in pages})
 
 
 pages = [

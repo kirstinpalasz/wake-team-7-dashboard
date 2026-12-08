@@ -35,7 +35,8 @@ dashboard is finished, the team makes the look its own in Make it yours
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
 
-The cover page has no charts; its three tiles are the tests behind the verdict.
+The cover page has four evidence cards, one per screen, and one illustrative
+chart (Make the Call) that uses no game data.
 
 ### Drawings
 
@@ -45,26 +46,31 @@ the data, so their wording changes with the filters.
 #### Cover
 
 ```
-Beat the Line
-Database: endzone
+[HERO: dark field, faint yard lines, lime bottom edge]
+BEAT THE LINE
+Is there a consistent, repeatable betting market inefficiency that would
+justify launching a paid weekly report?
+Endzone Football - Database: endzone - View Stakeholder Brief (jumps to the brief)
 
-[| AFTER FURTHER REVIEW - THE RULING ON "BEAT THE LINE"]   (green banner, yellow edge)
-
+[RULING: turf green panel, lime left edge]
+AFTER FURTHER REVIEW, THE FINAL RULING
 Don't launch: we found no betting pattern we can tell apart from luck.
+What it means for the launch      | What this does not prove (3.2 to 5.6 points)
 
-What this does not prove: a small edge could still be hiding. Over all seasons,
-a situation's cover rate has to sit 3.2 to 5.6 points from 50% before we can
-tell it from luck.
+Review the Play
+[Replay angle 1: Market Efficiencies ] [Replay angle 2: Opportunities for Bettors]
+[0 of 4 seasons outside luck, button ] [0 of 6 situations outside luck, button   ]
+[Replay angle 3: Team-Level Breakdown] [Replay angle 4: In-Game Insights         ]
+[Latest carry-over -0.01, button     ] [Efficiency link 0.52, button             ]
 
-[Replay angle 1         ] [Replay angle 2         ] [Replay angle 3              ]
-[Seasons where favorites] [Game situations that   ] [Season pairs where winning  ]
-[beat luck: 0 of 4      ] [beat luck: 0 of 6      ] [teams repeated: 0 of 3      ]
+Make the Call (illustrative; uses no game data)
+[Cover rate slider: 55%]   [dot over its luck range, 50% line, fixed scale]
+[Games slider: 130     ]   [Within / Outside the luck range, in words     ]
 
-------------------------------------------------------------------------------
-The question we were asked
-[Stakeholder brief, word for word]
+The Original Playbook
+[Stakeholder brief, word for word, in an email-style box, never collapsed]
 
-No filters or charts
+No filters: the two sliders move a made-up example, not the data
 ```
 
 #### 1. How accurate is the market?
@@ -138,8 +144,9 @@ C. Only efficiency carried over every time: 0.32, 0.35, 0.34        (Q12 - table
 
 We wanted Jaxon's leadership group to see the answer within 10 seconds and
 trust it. So the cover now leads with our ruling, "Don't launch", styled as a
-referee's review: the three tests behind it are the replay angles, in turf
-green with a penalty-flag yellow edge. To earn trust with people who know
+referee's review, in turf green with a lime edge. Four replay angles give the
+evidence and open the screens behind it, and Make the Call lets a reader see
+how easily luck can look like an edge. To earn trust with people who know
 betting, it also says plainly what we did not prove. If any test ever shows
 something beyond luck, the headline changes to "Not settled".
 
@@ -161,9 +168,10 @@ change, with this file updated in the same commit.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults
   are the ones `spec.md` sets: all games and all seasons.
 - The cover page, where the app opens, is the exception to the rules above:
-  it has no filters or charts. It shows the database's name, the review
-  banner, the verdict, what the verdict does not prove, the three tests behind
-  it, and the stakeholder brief, word for word (`dashboard/verdict.py`).
+  it has no filters. In order, it shows the hero with the database's name, the
+  ruling and what it does not prove, four evidence cards that open the four
+  screens, the illustrative luck-range tool, and the stakeholder brief, word
+  for word (`dashboard/home.py`).
 
 ### Choosing a chart
 
@@ -205,7 +213,7 @@ the chart with the team before building it, and add a row here.
   everything else; red only for a loss or a miss.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Signal lime (#C8F031) appears only as the edge of the cover's banner, never behind or as text.
+- Signal lime (#C8F031) appears only as the edge of the cover's hero and ruling panels, never behind or as text.
 - Nothing decorative on charts: no 3-D, no background images, gridlines only where
   reading a value needs them.
 
