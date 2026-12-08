@@ -72,24 +72,57 @@ def kpi_row(tiles: list[dict]) -> None:
     year"). "of" writes a count out of a total ("0 of 6"). "neutral" keeps
     the change gray, for a change that is neither good nor bad. "note" puts
     plain words under the number in place of a change ("128 team-seasons").
+    "pts" writes the change in points: a percent change as percentage points
+    ("+1.1 pts"), a points change with " pts" after it. "help" is the longer
+    description, shown as the tile's tooltip. "good" shows the value in the
+    accent color, for a value that is good news.
     """
-    for column, tile in zip(st.columns(len(tiles)), tiles):
+    for i, (column, tile) in enumerate(zip(st.columns(len(tiles)), tiles)):
         delta = None
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
             precision = _kind(tile["kind"], float(tile["value"]))
-            delta = sign + _PY[precision].format(abs(float(tile["delta"])))
+            if tile.get("pts") and tile["kind"] == "percent":
+                delta = f"{sign}{abs(float(tile['delta'])) * 100:.1f} pts"
+            else:
+                delta = sign + _PY[precision].format(abs(float(tile["delta"])))
+                if tile.get("pts"):
+                    delta += " pts"
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
         value = fmt(tile["value"], tile["kind"])
         if tile.get("of") is not None:
             value += f" of {fmt(tile['of'], tile['kind'])}"
         note = tile.get("note")
+        if tile.get("good"):
+            column = column.container(key=f"kpi_good_{i}")
+            _style(f".st-key-kpi_good_{i} [data-testid='stMetricValue'] {{ color: {ACCENT}; }}")
         column.metric(
             tile["label"], value, note or delta,
             delta_color="off" if note or tile.get("neutral") else "normal",
             delta_arrow="off" if note else "auto",
+            help=tile.get("help"),
         )
+
+
+def eyebrow(text: str) -> None:
+    """A small label above a screen's opening sentence, naming its question."""
+    _style(f".ez-eyebrow {{ color: {ACCENT}; font-size: 0.8rem; font-weight: 600;"
+           " letter-spacing: 0.06em; margin-bottom: -0.6rem; }")
+    st.markdown(f'<div class="ez-eyebrow">{text}</div>', unsafe_allow_html=True)
+
+
+def takeaway_card(text: str) -> None:
+    """What the answer means for the decision, in a light green card with a
+    dark green left edge, under the screen's opening sentence."""
+    _style(".ez-card { background: rgba(31, 122, 77, 0.10); border-left: 5px solid "
+           f"{ACCENT}; border-radius: 4px; padding: 0.7rem 1rem; color: {TEXT}; }}")
+    st.markdown(f'<div class="ez-card">{text}</div>', unsafe_allow_html=True)
+
+
+def _style(css: str) -> None:
+    """Add a CSS rule to the page (it takes no space on screen)."""
+    st.html(f"<style>{css}</style>")
 
 
 def ranked_bar(
@@ -124,11 +157,18 @@ def ranked_bar(
 
 
 def trend_line(
-    df: pd.DataFrame, date: str, value: str, kind: str = "money", from_zero: bool = False
+    df: pd.DataFrame,
+    date: str,
+    value: str,
+    kind: str = "money",
+    from_zero: bool = False,
+    label_all: bool = False,
+    height: int = 320,
 ) -> go.Figure:
     """Change over time: one line in the accent color, the latest value labeled.
 
     from_zero starts the scale at zero, so a small change does not look steep.
+    label_all labels every point instead of only the latest.
     """
     data = df.sort_values(date)
     d3 = _D3[_kind(kind, data[value].abs().max())]
@@ -137,11 +177,18 @@ def trend_line(
         line={"color": ACCENT, "width": 3},
         hovertemplate=f"%{{x}}: %{{y:{d3}}}<extra></extra>",
     )
-    last = data.iloc[-1]
-    fig.add_annotation(
-        x=last[date], y=last[value], text=fmt(last[value], kind),
-        showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
-    )
+    if label_all:
+        fig.update_traces(
+            mode="lines+markers+text", marker={"color": ACCENT, "size": 7},
+            text=[fmt(v, kind) for v in data[value]], textposition="top center",
+            textfont={"color": ACCENT, "size": 13}, cliponaxis=False,
+        )
+    else:
+        last = data.iloc[-1]
+        fig.add_annotation(
+            x=last[date], y=last[value], text=fmt(last[value], kind),
+            showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
+        )
     fig.update_xaxes(title=None, showgrid=False)
     if pd.api.types.is_string_dtype(data[date]):
         # Names such as "2023" and "2026 (through week 9)": without this the
@@ -149,8 +196,9 @@ def trend_line(
         fig.update_xaxes(type="category", range=[-0.25, len(data) - 0.75])
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
     if from_zero:
-        fig.update_yaxes(rangemode="tozero")
-    return _house(fig, height=320)
+        top = float(data[value].max()) * (1.3 if label_all else 1.05)
+        fig.update_yaxes(range=[0, top])
+    return _house(fig, height=height)
 
 
 def dot_range(
@@ -189,6 +237,71 @@ def dot_range(
         categoryarray=list(df[label])[::-1], title=None,
     )
     return _house(fig, height=max(240, 62 * len(df) + 60))
+
+
+def dot_pair_range(
+    df: pd.DataFrame,
+    label: str,
+    rate: str,
+    games: str,
+    early_rate: str,
+    early_games: str,
+    rate_name: str = "Full season",
+    early_name: str = "Weeks 1–9 only",
+) -> go.Figure:
+    """Two rates per row against chance: a hollow gray dot for the main rate
+    over a light green band (its 95% chance range, 50% +/- 1.96 x
+    sqrt(0.25 / games)), and a solid green dot for the second rate with a
+    thin line for its own chance range. Rows keep the order they arrive in,
+    first at the top; a bold dashed line marks 50%, the coin flip.
+    """
+    chance = 1.96 * (0.25 / df[games]) ** 0.5
+    early_chance = 1.96 * (0.25 / df[early_games]) ** 0.5
+    fig = go.Figure()
+    fig.add_bar(
+        y=df[label], x=2 * chance, base=0.5 - chance, orientation="h", width=0.55,
+        marker={"color": ACCENT, "opacity": 0.2}, name="Range expected from chance",
+        customdata=list(zip(0.5 - chance, 0.5 + chance, df[games])),
+        hovertemplate="Chance range %{customdata[0]:.1%} to %{customdata[1]:.1%}"
+        " (%{customdata[2]:,} games)<extra></extra>",
+    )
+    fig.add_scatter(
+        y=df[label], x=df[early_rate], mode="markers+text", name=early_name,
+        marker={"size": 12, "color": ACCENT},
+        error_x={"type": "data", "symmetric": False, "color": "rgba(31, 122, 77, 0.45)", "thickness": 1,
+                 "width": 4, "array": list(0.5 + early_chance - df[early_rate]),
+                 "arrayminus": list(df[early_rate] - (0.5 - early_chance))},
+        text=[fmt(v, "percent") for v in df[early_rate]], textposition="bottom center",
+        textfont={"color": ACCENT}, cliponaxis=False,
+        customdata=list(zip(df[early_games], 0.5 - early_chance, 0.5 + early_chance)),
+        hovertemplate=f"%{{y}}, {early_name.lower()}: %{{x:.1%}} (%{{customdata[0]:,}} games;"
+        " chance range %{customdata[1]:.1%} to %{customdata[2]:.1%})<extra></extra>",
+    )
+    fig.add_scatter(
+        y=df[label], x=df[rate], mode="markers+text", name=rate_name,
+        marker={"size": 15, "symbol": "circle-open", "color": DOT, "line": {"width": 2.5}},
+        text=[fmt(v, "percent") for v in df[rate]], textposition="top center",
+        textfont={"color": DOT}, cliponaxis=False,
+        hovertemplate=f"%{{y}}, {rate_name.lower()}: %{{x:.1%}}<extra></extra>",
+    )
+    fig.add_vline(
+        x=0.5, line={"color": TEXT, "width": 2.5, "dash": "dash"},
+        annotation_text="Coin flip", annotation_position="top",
+        annotation_font={"color": TEXT, "size": 13},
+    )
+    reach = max(float(chance.max()), float(early_chance.max()),
+                float((df[[rate, early_rate]] - 0.5).abs().max().max())) + 0.02
+    fig.update_xaxes(range=[0.5 - reach, 0.5 + reach], tickformat=".0%", showgrid=False, title=None)
+    fig.update_yaxes(
+        type="category", categoryorder="array",
+        categoryarray=list(df[label])[::-1], title=None,
+    )
+    _house(fig, height=max(300, 70 * len(df) + 110))
+    fig.update_layout(
+        showlegend=True, margin={"l": 0, "r": 60, "t": 30, "b": 0},
+        legend={"orientation": "h", "yanchor": "top", "y": -0.12, "x": 0, "title": None},
+    )
+    return fig
 
 
 def scatter(

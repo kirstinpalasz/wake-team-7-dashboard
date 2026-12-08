@@ -16,8 +16,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 | Screen | Question | Chart | Why |
 |---|---|---|---|
-| 1 | Q1 and Q3: favorite cover rate by season, with its luck range | Dot and luck range, one row per season, with a 50% line | Shows at a glance whether any season is beyond chance |
-| 1 | Q13: favorite cover rate, weeks 1 to 9 | Dot and luck range | Compares 2026 like with like |
+| 1 | Q1, Q3 and Q13: favorite cover rate by season, full season and weeks 1 to 9, with the chance range | Two dots per row (hollow gray full season, solid green weeks 1 to 9) over a light green chance band, one row per season, with a dashed "Coin flip" line at 50% | Shows at a glance whether any season is beyond chance, and compares 2026 like with like in the same rows |
 | 1 | Q2: average miss in points | Line, scale from zero | Change over time, without making a 0.49-point change look steep |
 | 2 | Q4 and Q6: situation cover rates and the furthest from 50% | Dot and luck range, six rows, furthest from 50% at the top | One picture answers both |
 | 2 | Q5: same lean in each full season? | Table, with a "same side all three seasons?" column | Exact values |
@@ -30,7 +29,7 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 | Screen | Headline number tiles (comparison) |
 |---|---|
-| 1. How accurate is the market? | All-season favorite cover rate (vs 50%); 2026 rate (vs 2025 weeks 1 to 9); 2026 average miss (vs 2025); seasons outside their luck range (of 4) |
+| 1. Market Efficiency | All-season favorite cover rate (vs 50%, in pts); 2026* rate (vs 2025 weeks 1 to 9, in pts); 2026* average miss (vs 2025, in pts); seasons outside their chance range (of 4, green when 0). Short labels; the longer description is each tile's tooltip |
 | 2. Where does the market get it wrong? | Home team cover rate (vs 50%); furthest situation's rate (vs 50%); situations outside their luck range (of 6); situations leaning the same way in all three full seasons (of 6) |
 | 3. Which teams beat the market? | Best team's cover rate (vs 50%); worst team's cover rate (vs 50%); latest carry-over (vs the pair before); top-eight teams staying above 50% (vs the pair before) |
 | 4. What explains it on the field? | Correlation with cover rate for net EPA per play; for turnover margin (vs net EPA); for close-game win rate (vs net EPA) |
@@ -67,21 +66,33 @@ The question we were asked
 No filters or charts
 ```
 
-#### 1. How accurate is the market?
+#### 1. Market Efficiency
 
 ```
-SIDEBAR: Game type (All games)
+SIDEBAR: none (collapsed); Game type sits on the page under the tiles
 
-TAKEAWAY: No season's favorite cover rate is further from 50% than luck explains.
+QUESTION 1 · How well does the betting market predict games?        (eyebrow)
+TAKEAWAY: No season's favorite cover rate is further from 50% than chance explains.
+[So what: Favorites cover about half the time every season. The market isn't
+ systematically wrong about favorites, so there's no edge here to sell.]   (light green card, dark green left edge)
 
-[Favorite cover rate,    ] [Favorite cover rate,        ] [2026 avg miss 9.49] [Outside luck range]
-[all seasons 51.1%       ] [2026 (through week 9) 51.5% ] [vs 2025: -0.18    ] [0 of 4            ]
-[vs 50%: +1.1 (966 games)] [vs 2025 wks 1-9: -3.3       ]
+[Favorites cover       ] [Favorites cover (2026*)  ] [Avg miss, 2026* (pts)] [Seasons outside     ]
+[(all seasons) 51.1%   ] [51.5%                    ] [9.49                 ] [chance range 0 of 4 ]  (green)
+[+1.1 pts vs 50%       ] [-3.3 pts vs 2025 wks 1–9 ] [-0.18 pts vs 2025    ]
+Game type: (o) All games  ( ) Regular season only
+   --- everything above is visible without scrolling at 1280x720 ---
 
-A. Favorites covered 48.6% to 52.7% by season, all within luck    (Q1, Q3 - dot and luck range)
-B. Over weeks 1-9, 2026 is lowest at 51.5%, still within luck     (Q13 - dot and luck range)
-C. The market's average miss edged down from 9.98 to 9.49 points  (Q2 - line from zero)
+A. Every season lands inside the chance range, even comparing only weeks 1–9.
+   (Q1, Q3, Q13 - two dots per season over the chance band, "Coin flip" at 50%)
+B. Lines miss by about 10 points a game, but not in any consistent direction.
+   (Q2 - line from zero, half height, every point labeled)
+
+*2026 = weeks 1–9 only, all regular season.                        (footnote)
+Next: Where does the market get it wrong? →                          (page link)
 ```
+
+On this page only (Make it yours, #49): 2026 reads "2026*" with the footnote
+in place of "2026 (through week 9)", and "chance" replaces "luck".
 
 #### 2. Where does the market get it wrong?
 
