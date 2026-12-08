@@ -490,4 +490,14 @@ def on_field_carry_over(
     by_season: team_on_field_by_season's result, when the caller already has
     it, to save a second trip to the database.
     """
-    raise NotImplementedError("Issue #15")
+    if by_season is None:
+        by_season = team_on_field_by_season(engine, game_types)
+    frames = [
+        carry_over(by_season, column).assign(measure=column, label=label)
+        for column, label in ON_FIELD_MEASURES
+    ]
+    df = pd.concat(frames, ignore_index=True)
+    return df[[
+        "measure", "label", "from_season", "to_season", "pair_label",
+        "correlation", "teams", "small_sample",
+    ]]
