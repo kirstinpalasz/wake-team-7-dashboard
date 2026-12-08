@@ -1,18 +1,18 @@
-# Dashboard Template
-
-A template for a Streamlit dashboard on the course PostgreSQL server: the
-connection already set up for Streamlit Community Cloud, a data layer, and a
-test suite.
+# Beat the Line
 
 **Live app:** https://wake-team-7-beat-the-line.streamlit.app/
 
+A dashboard for Jaxon Smith, Director of Betting Products at Endzone Football,
+to help decide whether to launch a paid weekly report on the NFL games the
+betting market tends to misjudge. It covers 2023 through week 9 of 2026 and
+answers four questions:
+
+1. How accurate is the market?
+2. Where does the market get it wrong?
+3. Which teams beat the market?
+4. What explains it on the field?
+
 ---
-
-## Start a project from it
-
-On GitHub, **Use this template → Create a new repository**, or ask Claude Code:
-
-> *"Create a **public** GitHub repository called `<section>-team-<n>-dashboard` from the template `wfu-martin/dashboard-template`, and clone it here."*
 
 ## Run it on your laptop
 
@@ -57,7 +57,6 @@ You do this once, during the roadmap's hello-world deploy task; `/dashkit:build-
 | `briefs/stakeholder-email.md` | Your stakeholder brief: one person, one decision, exactly 4 high-level business questions. Start the spec with `/dashkit:spec briefs/stakeholder-email.md` |
 | `spec.md` | What to build (written with `/dashkit:spec`) |
 | `design.md` | Each screen as drawn, and the style rules (screens drawn with `/dashkit:design`) |
-| `mockup.py` | The screens with made-up numbers, for sign-off before building (`streamlit run mockup.py`) |
 | `ROADMAP.md` | Phases and critical path (written with `/dashkit:roadmap`) |
 | `ROLES.md` | Who owns what |
 | `CLAUDE.md` | What Claude Code reads at the start of every session |
