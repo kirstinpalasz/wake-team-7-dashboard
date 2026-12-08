@@ -156,16 +156,16 @@ charts.eyebrow("QUESTION 4 · What explains it on the field?")
 st.title("What separates teams that beat the line?", anchor=False)
 if only_efficiency and all_linked:
     charts.takeaway_card(
-        "<b>The short answer:</b> Efficient play, turnovers and close wins all go with "
+        "<b>So what:</b> Efficient play, turnovers and close wins all go with "
         "covering, but only per-play efficiency carried over in every season pair."
     )
 elif not any(direction(c) for c in links["correlation"]):
     charts.takeaway_card(
-        "<b>The short answer:</b> None of the three on-field measures has a clear link with covering."
+        "<b>So what:</b> None of the three on-field measures has a clear link with covering."
     )
 else:
     charts.takeaway_card(
-        f"<b>The short answer:</b> {MEASURES[strongest]['name']} has the clearest link with "
+        f"<b>So what:</b> {MEASURES[strongest]['name']} has the clearest link with "
         f"covering ({corr(links.loc[strongest, 'correlation'])})."
     )
 

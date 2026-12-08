@@ -128,25 +128,29 @@ def with_games(text: str, games: int) -> str:
     return f"{text} ({games:,} games)"
 
 
-def season_table(by_season: pd.DataFrame) -> pd.DataFrame:
-    """One row per team (A to Z), one column per season, cells "70.0% (20 games)"."""
+def season_table(by_season: pd.DataFrame):
+    """One row per team (A to Z), one column per season, cells "70.0% (20 games)",
+    each tinted red (0%) through white (50%) to green (100%) by its cover rate."""
     cells = by_season.assign(cell=[
         with_games(pct(r), g) for r, g in zip(by_season["cover_rate"], by_season["games"])
     ])
     wide = cells.pivot(index="team", columns="season", values="cell").fillna("")
-    wide.columns = [metrics.season_label(s) for s in wide.columns]
-    return wide.rename_axis("Team").reset_index()
+    rates = by_season.pivot(index="team", columns="season", values="cover_rate")
+    wide.columns = rates.columns = [metrics.season_label(s) for s in wide.columns]
+    wide = wide.rename_axis("Team").reset_index()
+    return charts.gradient_table(wide, rates.reset_index(drop=True))
 
 
 def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
-    """One ranked bar chart of cover rates, the `focus` team in the accent color.
-    `top` fixes the axis so the best and worst charts share one scale."""
-    data = pd.DataFrame({
-        "team": [with_games(t, g) for t, g in zip(ranked["team"], ranked["games"])],
-        "rate": ranked["cover_rate"].to_numpy(),
-    })
+    """One ranked bar chart of cover rates, each bar in its team's primary
+    color (the label names the team). `top` fixes the axis so the best and
+    worst charts share one scale. `focus` is the chart's headline team."""
+    labels = [with_games(t, g) for t, g in zip(ranked["team"], ranked["games"])]
+    data = pd.DataFrame({"team": labels, "rate": ranked["cover_rate"].to_numpy()})
+    colors = {label: charts.TEAM_COLORS.get(team, charts.NEUTRAL)
+              for label, team in zip(labels, ranked["team"])}
     fig = charts.ranked_bar(data, "team", "rate", kind="percent",
-                            highlight=with_games(focus["team"], focus["games"]))
+                            highlight=with_games(focus["team"], focus["games"]), colors=colors)
     fig.update_xaxes(range=[0, top])
     return fig
 
@@ -168,32 +172,36 @@ by_season = load_by_season(game_types)
 lasting = lasting_by_pair(by_season)  # oldest pair first
 latest, before = lasting.iloc[-1], lasting.iloc[-2]
 
+# League-wide moneyline result per $100, by role (the header and section D use it).
+by_role = roles.groupby("role")[["profit", "bets"]].sum()
+fav_ml = by_role.loc["Favorite", "profit"] / by_role.loc["Favorite", "bets"]
+dog_ml = by_role.loc["Underdog", "profit"] / by_role.loc["Underdog", "bets"]
+
 near_zero = bool((lasting["correlation"].abs() < NEAR_ZERO).all())
+charts.eyebrow("QUESTION 3 · Which teams beat the market?")
 if near_zero:
     charts.takeaway("Beating the line one season has said almost nothing about the next.")
+    charts.takeaway_card(
+        # The card is HTML, where a dollar sign is written &#36; (not escaped).
+        "<b>So what:</b> The teams that beat the line one season don't keep doing it, "
+        f"and backing underdogs on the moneyline {did(dog_ml).replace(DOLLAR, '&#36;')} "
+        "per &#36;100 bet. "
+        "Following hot teams is not an edge to sell."
+    )
 else:
     strongest = lasting.loc[lasting["correlation"].abs().idxmax()]
     charts.takeaway(
         "Beating the line one season carried over to the next most from "
         f"{strongest['pair_label']} ({charts.fmt(strongest['correlation'], 'correlation')})."
     )
+    charts.takeaway_card(
+        "<b>So what:</b> Some teams' covering carried over between seasons. Check that "
+        "it holds across every pair of seasons before treating a team as an edge."
+    )
 
-charts.kpi_row([
-    {"label": f"Best: {best['team']}", "value": best["cover_rate"], "kind": "percent",
-     "delta": best["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
-    {"label": f"Worst: {worst['team']}", "value": worst["cover_rate"], "kind": "percent",
-     "delta": worst["cover_rate"] - 0.5, "versus": "vs 50%", "neutral": True},
-    {"label": "Carry-over, latest pair", "value": latest["correlation"],
-     "kind": "correlation", "delta": latest["correlation"] - before["correlation"],
-     "versus": f"vs {before['pair_label']}", "neutral": True},
-    {"label": "Top 8 still above 50%, latest pair", "value": latest["held"],
-     "of": latest["top_teams"], "kind": "count",
-     "delta": latest["held"] - before["held"], "versus": f"vs {before['pair_label']}",
-     "neutral": True},
-])
-
-# Second row: the most and least profitable teams per $100 bet, on the
-# moneyline and on the spread (at the standard -110 price), over the filters.
+# Three cards: whether covering lasts (carry-over, top 8), then the most and
+# least profitable teams on the moneyline, then on the spread (at the
+# standard -110 price). Profit is per $100 bet, over the filters.
 wide = role_table(roles)
 
 
@@ -202,15 +210,40 @@ def profit_tiles(column: str, bet: str) -> list[dict]:
     ranked = wide.sort_values([column, "team"], ascending=[False, True])
     out = []
     for which, row in [("most", ranked.iloc[0]), ("least", ranked.iloc[-1])]:
-        out.append({"label": f"{bet}, {which} profitable: {row['team']}",
+        out.append({"label": f"{which.capitalize()} profitable: {row['team']}",
                     "value": row[column], "kind": "per100",
                     "tone": "good" if which == "most" else "bad",
                     "note": f"per {DOLLAR}100 bet, {int(row['overall_bets'])} bets"})
     return out
 
 
-charts.kpi_row(profit_tiles("overall_per_100", "Moneyline")
-               + profit_tiles("overall_spread_per_100", "Spread"))
+CARDS = [
+    ("Does covering last?", [
+        {"label": "Carry-over, latest pair", "value": latest["correlation"],
+         "kind": "correlation", "delta": latest["correlation"] - before["correlation"],
+         "versus": "vs prior pair", "neutral": True},
+        {"label": "Top 8 still above 50%", "value": latest["held"],
+         "of": latest["top_teams"], "kind": "count",
+         "delta": latest["held"] - before["held"], "versus": "vs prior pair",
+         "neutral": True},
+    ], f"How closely one season's cover rates match the next ({latest['pair_label']})."),
+    ("Moneyline", profit_tiles("overall_per_100", "Moneyline"),
+     f"Teams ranked by profit per {DOLLAR}100 bet on their moneyline."),
+    ("Spread at −110", profit_tiles("overall_spread_per_100", "Spread"),
+     f"Teams ranked by profit per {DOLLAR}100 bet against the spread."),
+]
+# Three cards in the style of screen 4's: white, a gray top border.
+st.html(f"""<style>
+[class*="st-key-team_card_"] {{ background: #FFFFFF; border-top: 0.3rem solid {charts.NEUTRAL}; }}
+[class*="st-key-team_card_"] [data-testid="stMetricValue"] {{
+  font-family: Oswald, sans-serif; font-weight: 700; font-size: 2.2rem;
+}}
+</style>""")
+for i, (box, (title, tiles, note)) in enumerate(zip(st.columns(3), CARDS)):
+    with box.container(border=True, key=f"team_card_{i}", height="stretch"):
+        st.subheader(title, anchor=False)
+        charts.kpi_row(tiles)
+        st.caption(note)
 st.caption(
     f"Profit per {DOLLAR}100 bet over every game the team played, {span}, {games}. "
     f"Spread bets are priced at the standard -110 (a win pays {DOLLAR}90.91), since "
@@ -234,9 +267,6 @@ with right:
     charts.show(team_bars(teams.tail(RANKED), worst, top))
 
 # D. As favorite and as underdog: the spread and the moneyline side by side.
-by_role = roles.groupby("role")[["profit", "bets"]].sum()
-fav_ml = by_role.loc["Favorite", "profit"] / by_role.loc["Favorite", "bets"]
-dog_ml = by_role.loc["Underdog", "profit"] / by_role.loc["Underdog", "bets"]
 charts.headline(
     f"On the moneyline, backing underdogs {did(dog_ml)} per {DOLLAR}100 bet; "
     f"backing favorites {did(fav_ml)}",

@@ -180,6 +180,22 @@ def tile(at: AppTest, starts: str):
     return found[0]
 
 
+def best_worst_headline(at: AppTest) -> str:
+    """Screen 3's headline naming the teams that covered most and least."""
+    found = [h.value for h in at.subheader if "covered most" in h.value]
+    assert len(found) == 1, [h.value for h in at.subheader]
+    return found[0]
+
+
+def profit_tile(at: AppTest, bet: str, which: str):
+    """The most or least profitable tile in the Moneyline or Spread card.
+    Both cards use the same labels, so the card order tells them apart:
+    moneyline first, then spread."""
+    found = [m for m in at.metric if m.label.startswith(f"{which.capitalize()} profitable")]
+    assert len(found) == 2, [m.label for m in at.metric]
+    return found[["Moneyline", "Spread"].index(bet)]
+
+
 def bar_charts(at: AppTest) -> list[dict[str, float]]:
     """Each ranked bar chart on screen, in order: bar label -> its value."""
     out = []
@@ -230,10 +246,7 @@ def test_ac11_screen3_best_worst(screen3):
         assert set(shown) == set(expected)
         for label, rate in expected.items():
             assert round(shown[label], 3) == rate, label
-    best_tile = tile(screen3, "Best")
-    assert "DET" in best_tile.label and best_tile.value == "60.7%"
-    worst_tile = tile(screen3, "Worst")
-    assert "TEN" in worst_tile.label and worst_tile.value == "35.1%"
+    assert "DET covered most (60.7%), TEN least (35.1%)" in best_worst_headline(screen3)
 
 
 def test_ac13_screen3_det_by_season(screen3):
@@ -679,14 +692,13 @@ def test_ac2_screen1_regular_season_cover_rates(engine):
 
 def test_ac12_screen3_regular_season_top_team(engine):
     """AC-12: given Regular season only and all seasons, screen 3's best
-    chart and Best tile put PIT on top at 62.1% (58 games)."""
+    chart and headline put PIT on top at 62.1% (58 games)."""
     at = pick_game_type(SCREEN3, "Regular season only")
     best = bar_charts(at)[0]
     leader = max(best, key=best.get)
     assert leader == "PIT (58 games)"
     assert round(best[leader], 3) == 0.621
-    best_tile = tile(at, "Best")
-    assert "PIT" in best_tile.label and best_tile.value == "62.1%"
+    assert best_worst_headline(at).startswith("PIT covered most (62.1%)")
 
 
 # --- Weeks filter and favorite/underdog chart (screen 3, question 14) -------
@@ -707,16 +719,14 @@ def role_traces(at: AppTest) -> dict[str, dict]:
 
 def test_ac24_screen3_weeks_filter(screen3):
     """AC-24: given all games, all seasons and weeks 1 to 9 under Weeks, the
-    best tile reads DET 67.7% and the worst NO 29.4%."""
+    headline reads DET covered most (67.7%), NO least (29.4%)."""
     at = AppTest.from_file(str(SCREEN3), default_timeout=60)
     at.run()
     sliders = [s for s in at.sidebar.slider if s.label == "Weeks"]
     assert len(sliders) == 1 and sliders[0].value == (1, 22)
     sliders[0].set_value((1, 9)).run()
     assert not at.exception, [e.value for e in at.exception]
-    best, worst = tile(at, "Best"), tile(at, "Worst")
-    assert "DET" in best.label and best.value == "67.7%"
-    assert "NO" in worst.label and worst.value == "29.4%"
+    assert "DET covered most (67.7%), NO least (29.4%)" in best_worst_headline(at)
 
 
 def test_screen3_weeks_with_no_games_says_so():
@@ -828,18 +838,18 @@ def test_ac29_spread_sorted_by_overall_cover_rate(screen3, engine):
 
 
 def test_ac30_screen3_profit_tiles(screen3):
-    """AC-30: at the defaults, a second row of tiles gives the most and least
+    """AC-30: at the defaults, the Moneyline and Spread cards give the most and least
     profitable teams per $100 bet: moneyline PIT +$19.62 (62 bets) and NYJ
     -$41.90 (60); spread, at the standard -110 price, DET +$15.30 (63) and
     TEN -$31.90 (59)."""
     expected = {
-        "Moneyline, most profitable": ("PIT", "+$19.62", "62 bets"),
-        "Moneyline, least profitable": ("NYJ", "-$41.90", "60 bets"),
-        "Spread, most profitable": ("DET", "+$15.30", "63 bets"),
-        "Spread, least profitable": ("TEN", "-$31.90", "59 bets"),
+        ("Moneyline", "most"): ("PIT", "+$19.62", "62 bets"),
+        ("Moneyline", "least"): ("NYJ", "-$41.90", "60 bets"),
+        ("Spread", "most"): ("DET", "+$15.30", "63 bets"),
+        ("Spread", "least"): ("TEN", "-$31.90", "59 bets"),
     }
     for start, (team, value, bets) in expected.items():
-        t = tile(screen3, start)
+        t = profit_tile(screen3, *start)
         assert team in t.label, t.label
         assert t.value.replace("−", "-") == value, (start, t.value)
         assert bets in str(t.delta), (start, t.delta)
@@ -856,6 +866,70 @@ def test_profit_tiles_green_when_good_red_when_bad(screen3):
         return found.group(1) if found else "RED"
 
     for bet in ["Moneyline", "Spread"]:
-        assert color(tile(screen3, f"{bet}, most profitable")) == "GREEN"
-        assert color(tile(screen3, f"{bet}, least profitable")) == "RED"
-    assert color(tile(screen3, "Best")) == "GRAY"
+        assert color(profit_tile(screen3, bet, "most")) == "GREEN"
+        assert color(profit_tile(screen3, bet, "least")) == "RED"
+    assert color(tile(screen3, "Carry-over")) == "GRAY"
+
+
+def test_screen3_three_cards(screen3):
+    """The numbers sit in three cards, like screen 4's: carry-over (with the
+    top 8), then the moneyline, then the spread, each card's most and least
+    profitable team ranked by profit per $100."""
+    titles = [h.value for h in screen3.subheader]
+    cards = ["Does covering last?", "Moneyline", "Spread at −110"]
+    at = [titles.index(c) for c in cards]
+    assert at == sorted(at), titles
+    starts = ["Carry-over", "Top 8", "Most profitable: PIT", "Least profitable: NYJ",
+              "Most profitable: DET", "Least profitable: TEN"]
+    labels = [m.label for m in screen3.metric]
+    assert len(labels) == len(starts), labels
+    for label, start in zip(labels, starts):
+        assert label.startswith(start), (label, start)
+
+
+def test_best_worst_bars_use_team_colors(screen3):
+    """Each bar in the best and worst charts takes its team's primary color."""
+    for chart in screen3.get("plotly_chart"):
+        for trace in json.loads(chart.proto.spec)["data"]:
+            if trace["type"] == "bar":
+                for label, color in zip(trace["y"], trace["marker"]["color"]):
+                    team = label.split(" (")[0]
+                    assert color == charts.TEAM_COLORS[team], label
+
+
+def test_role_charts_underdog_red_and_cover_rates_on_gradient(screen3):
+    """In both favorite/underdog charts the underdog dots are red; in the
+    spread chart each overall cover rate at the right takes its place on the
+    red-to-green text scale (DET 60.7% leans green, TEN 35.1% leans red)."""
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        measure = spec["layout"].get("meta", {}).get("measure")
+        if measure not in ("spread", "moneyline"):
+            continue
+        dog = [t for t in spec["data"] if t.get("name") == "As underdog"][0]
+        assert dog["marker"]["color"] == charts.NEGATIVE
+        if measure == "spread":
+            notes = {a["text"]: a["font"]["color"] for a in spec["layout"]["annotations"]
+                     if a["text"].endswith("%")}
+            assert notes["60.7%"] == charts.rate_text_color(0.607)
+            assert notes["35.1%"] == charts.rate_text_color(0.351)
+            assert notes["60.7%"] != notes["35.1%"]
+
+
+# --- Every screen opens the same way (design.md, Page) ----------------------
+
+@pytest.mark.parametrize("number, page", [
+    (1, "accuracy.py"), (2, "situations.py"), (3, "teams.py"), (4, "on_field.py"),
+])
+def test_screen_header_question_then_so_what(number, page, engine):
+    """Each of the four screens opens with its question above the opening
+    sentence ("QUESTION n · ...") and a "So what" box below it."""
+    at = AppTest.from_file(str(ROOT / "screens" / page), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    shown = [m.value for m in at.markdown]
+    eyebrow = [i for i, t in enumerate(shown) if f"QUESTION {number} ·" in t]
+    card = [i for i, t in enumerate(shown) if "<b>So what:</b>" in t]
+    assert eyebrow, f"screen {number} has no QUESTION {number} line"
+    assert card, f"screen {number} has no So what box"
+    assert eyebrow[0] < card[0], "the question comes before the So what box"

@@ -76,3 +76,68 @@ def test_season_names_all_stay_on_the_axis():
     assert list(dots.layout.yaxis.categoryarray) == seasons[::-1]
     assert line.layout.xaxis.type == "category"
     assert list(line.data[0].x) == seasons
+
+
+# --- Red-to-green gradient for rate tables (screen 3, season table) ---------
+
+def test_rate_color_runs_red_through_white_to_green():
+    """0% is the red end, 50% plain white, 100% the green end, and colors in
+    between blend step by step (a higher rate is never redder)."""
+    assert charts.rate_color(0.0) == charts.GRADIENT_LOW
+    assert charts.rate_color(0.5) == charts.GRADIENT_MID
+    assert charts.rate_color(1.0) == charts.GRADIENT_HIGH
+    rgb = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))  # noqa: E731
+    # From 0% to 50% the cell whitens (green channel rises); from 50% to 100%
+    # it greens (red channel falls). Never a step backwards.
+    rising = [rgb(charts.rate_color(r / 20))[1] for r in range(11)]
+    falling = [rgb(charts.rate_color(r / 20))[0] for r in range(10, 21)]
+    assert rising == sorted(rising) and falling == sorted(falling, reverse=True)
+    # Below 50% the cell leans red (red channel above green); above, green.
+    lo, hi = rgb(charts.rate_color(0.3)), rgb(charts.rate_color(0.7))
+    assert lo[0] > lo[1] and hi[1] > hi[0]
+    # Out-of-range and missing values do not fail.
+    assert charts.rate_color(1.5) == charts.GRADIENT_HIGH
+    assert charts.rate_color(float("nan")) == ""
+
+
+def test_gradient_table_colors_each_cell_by_its_rate():
+    """The styled table keeps the text as shown and gives each cell the
+    background for its own rate; the label column stays plain."""
+    text = pd.DataFrame({"Team": ["DET", "TEN"], "2023": ["70.0% (20 games)", "20.0% (5 games)"]})
+    rates = pd.DataFrame({"2023": [0.70, 0.20]})
+    styled = charts.gradient_table(text, rates)
+    html = styled.to_html()
+    assert "70.0% (20 games)" in html and "20.0% (5 games)" in html
+    for rate in (0.70, 0.20):
+        assert f"background-color: {charts.rate_color(rate)}" in html
+    css = styled._compute().ctx
+    team_col = list(text.columns).index("Team")
+    assert all(not css.get((r, team_col)) for r in range(len(text)))
+
+
+def test_ranked_bar_takes_item_colors():
+    """Given a color per item, each bar takes its own color; items without
+    one fall back to the neutral gray."""
+    colors = {"South": "#123456", "East": "#ABCDEF"}
+    fig = charts.ranked_bar(REGIONS, "region", "sales", colors=colors)
+    bar = fig.data[0]
+    shown = dict(zip(bar.y, bar.marker.color))
+    assert shown["South"] == "#123456" and shown["East"] == "#ABCDEF"
+    assert shown["West"] == charts.NEUTRAL
+
+
+def test_every_team_has_a_color():
+    """All 32 teams in the data have a primary color, written #RRGGBB."""
+    teams = ["ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN",
+             "DET", "GB", "HOU", "IND", "JAX", "KC", "LA", "LAC", "LV", "MIA", "MIN",
+             "NE", "NO", "NYG", "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WAS"]
+    for team in teams:
+        color = charts.TEAM_COLORS[team]
+        assert len(color) == 7 and color.startswith("#"), team
+
+
+def test_rate_text_color_runs_red_through_gray_to_green():
+    """For text: red at 0%, gray at 50%, green at 100%, dark enough to read."""
+    assert charts.rate_text_color(0.0) == charts.NEGATIVE
+    assert charts.rate_text_color(0.5) == charts.DOT
+    assert charts.rate_text_color(1.0) == charts.ACCENT
