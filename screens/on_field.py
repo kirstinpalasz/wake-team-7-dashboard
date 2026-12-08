@@ -27,7 +27,7 @@ def corr(value: float) -> str:
     return charts.fmt(value, "correlation")
 
 
-def link_chart(column: str, title: str, kind: str):
+def link_chart(by_season: pd.DataFrame, column: str, title: str, kind: str):
     """One dot per team-season: the measure against its cover rate."""
     rows = by_season.dropna(subset=[column, "cover_rate"])
     rows = rows.assign(who=rows["team"] + ", " + rows["label"])
@@ -48,10 +48,10 @@ team_seasons = f"{efficiency['team_seasons']:,} team-seasons"
 # Which measures carried over, above the weak line, in every pair of seasons?
 lasted = carried.groupby("measure")["correlation"].min() >= WEAK
 only_efficiency = list(lasted[lasted].index) == ["net_epa_per_play"]
-both_track = min(efficiency["correlation"], turnovers["correlation"],
+all_linked = min(efficiency["correlation"], turnovers["correlation"],
                  close["correlation"]) >= WEAK
 
-if only_efficiency and both_track:
+if only_efficiency and all_linked:
     charts.takeaway(
         "Covering goes with better play and with luck, but per-play efficiency "
         "carries over most steadily."
@@ -84,7 +84,7 @@ charts.headline(
     "week 9). The number in brackets is the correlation: 0 = no link, "
     "1 = perfect link.",
 )
-charts.show(link_chart("net_epa_per_play", "Net EPA per play", "points"))
+charts.show(link_chart(by_season, "net_epa_per_play", "Net EPA per play", "points"))
 
 # B. Luck.
 verb = ("track covering too"
@@ -99,14 +99,13 @@ charts.headline(
 )
 left, right = st.columns(2)
 with left:
-    charts.show(link_chart("turnover_margin_per_game", "Turnover margin per game", "points"))
+    charts.show(link_chart(by_season, "turnover_margin_per_game", "Turnover margin per game", "points"))
 with right:
-    charts.show(link_chart("close_game_win_rate", "Close-game win rate", "percent"))
+    charts.show(link_chart(by_season, "close_game_win_rate", "Close-game win rate", "percent"))
 
 # C. Does it carry over?
-efficiency_carry = ", ".join(
-    corr(c) for c in carried.loc[carried["measure"] == "net_epa_per_play", "correlation"]
-)
+is_efficiency = carried["measure"] == "net_epa_per_play"
+efficiency_carry = ", ".join(map(corr, carried.loc[is_efficiency, "correlation"]))
 charts.headline(
     f"Only efficiency carried over every time: {efficiency_carry}" if only_efficiency
     else f"Efficiency carried over by pair of seasons: {efficiency_carry}",
