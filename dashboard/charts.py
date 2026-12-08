@@ -146,6 +146,9 @@ def kpi_row(tiles: list[dict]) -> None:
     description, shown as the tile's tooltip. "good" shows the value in the
     accent color, for a value that is good news.
     """
+    # Labels and notes wrap onto a second line rather than being cut off.
+    _style("[data-testid='stMetricLabel'] div, [data-testid='stMetricDelta'] div"
+           " { white-space: normal !important; overflow: visible !important; }")
     for i, (column, tile) in enumerate(zip(st.columns(len(tiles)), tiles)):
         delta = None
         if tile.get("delta") is not None:
@@ -211,15 +214,17 @@ def ranked_bar(
     highlight: str | None = None,
     top: int = 10,
     colors: dict[str, str] | None = None,
+    worst_first: bool = False,
 ) -> go.Figure:
     """Items ranked by size: horizontal bars, largest at the top.
 
     The highlighted item (the largest, unless named) gets the accent color;
     the rest stay neutral. Given `colors` (item -> color), each bar takes its
     own color instead, neutral gray when it has none. Each bar carries its
-    value, so the chart needs no axis numbers or gridlines.
+    value, so the chart needs no axis numbers or gridlines. `worst_first`
+    takes the smallest items instead and puts the smallest at the top.
     """
-    data = df.nlargest(top, value)
+    data = df.nsmallest(top, value) if worst_first else df.nlargest(top, value)
     if colors is not None:
         colors = [colors.get(item, NEUTRAL) for item in data[label]]
     else:
@@ -234,7 +239,8 @@ def ranked_bar(
         cliponaxis=False,
         hovertemplate=f"%{{y}}: %{{x:{d3}}}<extra></extra>",
     )
-    fig.update_yaxes(categoryorder="total ascending", title=None)
+    order = "total descending" if worst_first else "total ascending"
+    fig.update_yaxes(categoryorder=order, title=None)
     fig.update_xaxes(visible=False, rangemode="tozero")
     return _house(fig, height=max(240, 34 * len(data) + 60))
 
@@ -371,7 +377,7 @@ def role_dots(
     fig.update_layout(
         showlegend=True, meta={"measure": measure},
         legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
-        margin={"l": 0, "r": 80 if total else 20, "t": 30, "b": 0},
+        margin={"l": 8, "r": 80 if total else 20, "t": 50, "b": 0},
     )
     if total:
         for item, value in zip(df[label], df[total]):
@@ -434,7 +440,7 @@ def spread_line(df: pd.DataFrame) -> go.Figure:
     fig.update_layout(
         showlegend=True, meta={"measure": "team spread"},
         legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
-        margin={"l": 0, "r": 20, "t": 30, "b": 0},
+        margin={"l": 8, "r": 20, "t": 50, "b": 0},
     )
     return fig
 
@@ -474,7 +480,7 @@ def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) 
     )
     _house(fig, height=max(300, 70 * len(df) + 110))
     fig.update_layout(
-        showlegend=True, margin={"l": 0, "r": 60, "t": 30, "b": 0},
+        showlegend=True, margin={"l": 8, "r": 60, "t": 30, "b": 0},
         legend={"orientation": "h", "yanchor": "top", "y": -0.12, "x": 0, "title": None},
     )
     return fig
@@ -536,7 +542,7 @@ def scatter(
     fig.update_yaxes(title=y_title, tickformat=".0%" if y_kind == "percent" else _D3[y_kind],
                      gridcolor="#ECEEF1")
     _house(fig, height=height)
-    fig.update_layout(margin={"l": 0, "r": 10, "t": 10, "b": 0})
+    fig.update_layout(margin={"l": 8, "r": 10, "t": 10, "b": 0})
     return fig
 
 
@@ -580,7 +586,7 @@ def compare_lines(
     )
     _house(fig, height=height)
     fig.update_layout(
-        showlegend=True, margin={"l": 0, "r": 10, "t": 10, "b": 0},
+        showlegend=True, margin={"l": 8, "r": 10, "t": 50, "b": 0},
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0, "title": None},
     )
     return fig
@@ -599,10 +605,16 @@ def nothing_to_show(what: str = "these filters") -> None:
 def _house(fig: go.Figure, height: int) -> go.Figure:
     fig.update_layout(
         height=height,
-        margin={"l": 0, "r": 60, "t": 10, "b": 0},
+        margin={"l": 8, "r": 60, "t": 10, "b": 0},
         plot_bgcolor=CHALK,
         paper_bgcolor=CHALK,
         font={"color": TEXT, "size": 14},
         showlegend=False,
+        # One tooltip style on every chart: a plain white box.
+        hoverlabel={"bgcolor": "white", "bordercolor": "#D0D5DA",
+                    "font": {"size": 13, "color": TEXT}, "align": "left"},
     )
+    # Axes grow to fit their labels, so long names are never cut off.
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
     return fig

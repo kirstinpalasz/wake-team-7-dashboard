@@ -141,3 +141,22 @@ def test_rate_text_color_runs_red_through_gray_to_green():
     assert charts.rate_text_color(0.0) == charts.NEGATIVE
     assert charts.rate_text_color(0.5) == charts.DOT
     assert charts.rate_text_color(1.0) == charts.ACCENT
+
+
+# --- Beat the Line fixes: room for labels, one tooltip style, worst first ---
+
+def test_every_chart_leaves_room_for_labels_and_shares_one_tooltip():
+    """No chart pins its left margin to 0 (long labels were cut off): the
+    axes grow to fit their labels, and every tooltip is the same white box."""
+    fig = charts.ranked_bar(REGIONS, "region", "sales")
+    assert fig.layout.margin.l >= 8
+    assert fig.layout.yaxis.automargin and fig.layout.xaxis.automargin
+    assert fig.layout.hoverlabel.bgcolor == "white"
+    assert fig.layout.hoverlabel.font.color == charts.TEXT
+
+
+def test_ranked_bar_worst_first():
+    """worst_first takes the smallest items and puts the smallest on top."""
+    fig = charts.ranked_bar(REGIONS, "region", "sales", top=2, worst_first=True)
+    assert set(fig.data[0].y) == {"North", "West"}
+    assert fig.layout.yaxis.categoryorder == "total descending"

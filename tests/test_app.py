@@ -134,7 +134,7 @@ def test_ac9_screen2_same_lean_table(screen2):
         assert min(rates) <= 50 <= max(rates), f"{row['Situation']} leans one way"
     rest = t[t["Situation"] == "Team on shorter rest"].iloc[0]
     assert (rest["2023"], rest["2024"], rest["2025"]) == ("48.0%", "56.0%", "45.5%")
-    tile = [m for m in screen2.metric if m.label == "Same lean in all three full seasons"][0]
+    tile = [m for m in screen2.metric if m.label == "Same lean, 3 seasons"][0]
     assert tile.value == "0 of 6"
 
 
@@ -142,7 +142,7 @@ def test_ac10_screen2_names_tie(screen2):
     """AC-10: nothing lies outside its luck range, and the two furthest from
     50% are named as tied: non-division underdogs (47.17%, 636 games, +/-3.9)
     and indoor home teams (47.19%, 303 games, +/-5.6)."""
-    tile = [m for m in screen2.metric if m.label == "Situations outside their luck range"][0]
+    tile = [m for m in screen2.metric if m.label == "Outside luck range"][0]
     assert tile.value == "0 of 6"
     furthest = [m for m in screen2.metric if m.label == "Furthest situation from 50%"][0]
     assert furthest.value == "47.2%"
@@ -944,3 +944,22 @@ def test_screen_header_question_then_so_what(number, page, engine):
     assert eyebrow, f"screen {number} has no QUESTION {number} line"
     assert card, f"screen {number} has no So what box"
     assert eyebrow[0] < card[0], "the question comes before the So what box"
+
+
+def test_screen2_short_tile_labels_keep_full_wording_in_help(screen2):
+    """Short tile labels so nothing is cut off; the full wording is in the
+    tile's hover help."""
+    tiles = {m.label: m for m in screen2.metric}
+    assert "situations outside their luck range" in tiles["Outside luck range"].help.lower()
+    assert "all three full seasons" in tiles["Same lean, 3 seasons"].help.lower()
+
+
+def test_screen3_least_often_bars_worst_first(screen3):
+    """The least-often chart lists the worst team at the top: TEN first."""
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        bars = [t for t in spec["data"] if t["type"] == "bar"]
+        if bars and any(y.startswith("TEN") for y in bars[0]["y"]):
+            assert spec["layout"]["yaxis"]["categoryorder"] == "total descending"
+            return
+    raise AssertionError("no least-often chart")

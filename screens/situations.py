@@ -129,10 +129,12 @@ charts.kpi_row([
     {"label": "Furthest situation from 50%", "value": furthest.iloc[0]["cover_rate"],
      "kind": "percent", "delta": furthest.iloc[0]["cover_rate"] - 0.5,
      "versus": "vs 50%", "neutral": True},
-    {"label": "Situations outside their luck range", "value": outside, "of": total,
-     "kind": "count"},
-    {"label": "Same lean in all three full seasons", "value": same_lean, "of": total,
-     "kind": "count"},
+    {"label": "Outside luck range", "value": outside, "of": total, "kind": "count",
+     "help": "Situations outside their luck range: cover rates further from 50% "
+             "than chance explains."},
+    {"label": "Same lean, 3 seasons", "value": same_lean, "of": total, "kind": "count",
+     "help": "Situations that lean the same way (above or below 50%) in all three "
+             "full seasons."},
 ])
 
 # A. Furthest from 50%.

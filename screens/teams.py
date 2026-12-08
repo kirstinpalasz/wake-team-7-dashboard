@@ -141,7 +141,7 @@ def season_table(by_season: pd.DataFrame):
     return charts.gradient_table(wide, rates.reset_index(drop=True))
 
 
-def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
+def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float, worst_first: bool = False):
     """One ranked bar chart of cover rates, each bar in its team's primary
     color (the label names the team). `top` fixes the axis so the best and
     worst charts share one scale. `focus` is the chart's headline team."""
@@ -150,7 +150,8 @@ def team_bars(ranked: pd.DataFrame, focus: pd.Series, top: float):
     colors = {label: charts.TEAM_COLORS.get(team, charts.NEUTRAL)
               for label, team in zip(labels, ranked["team"])}
     fig = charts.ranked_bar(data, "team", "rate", kind="percent",
-                            highlight=with_games(focus["team"], focus["games"]), colors=colors)
+                            highlight=with_games(focus["team"], focus["games"]), colors=colors,
+                            worst_first=worst_first)
     fig.update_xaxes(range=[0, top])
     return fig
 
@@ -264,7 +265,7 @@ with left:
     charts.show(team_bars(teams.head(RANKED), best, top))
 with right:
     st.markdown(f"**{RANKED} teams that covered least often**")
-    charts.show(team_bars(teams.tail(RANKED), worst, top))
+    charts.show(team_bars(teams.tail(RANKED), worst, top, worst_first=True))
 
 # D. As favorite and as underdog: the spread and the moneyline side by side.
 charts.headline(
