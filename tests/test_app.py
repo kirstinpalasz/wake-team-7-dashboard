@@ -1078,3 +1078,27 @@ def test_screen2_tooltips_by_season_and_click_breakdown(screen2):
         assert "By season: 2023 " in text and "Luck range" in text, text
     assert chart.proto.selection_mode
     assert any("Click a situation" in c.value for c in screen2.caption)
+
+
+def test_role_chart_totals_in_same_size_shaded_boxes(screen3):
+    """Moneyline: each overall profit sits in a box shaded white at $0, red
+    for a loss and green for a profit, deepest for the furthest from $0
+    (NYJ, -$41.90); dark text. Every total box in both charts has the same
+    width, text centered."""
+    widths = set()
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        measure = spec["layout"].get("meta", {}).get("measure")
+        if measure not in ("spread", "moneyline"):
+            continue
+        boxes = [a for a in spec["layout"]["annotations"] if a.get("bgcolor")]
+        assert len(boxes) == 32, measure
+        widths |= {a.get("width") for a in boxes}
+        assert all(a.get("align") == "center" for a in boxes)
+        if measure == "moneyline":
+            notes = {a["text"]: a for a in boxes}
+            assert notes["−$41.90"]["bgcolor"] == charts.GRADIENT_LOW
+            pit = notes["+$19.62"]["bgcolor"]
+            assert int(pit[3:5], 16) - int(pit[1:3], 16) > 30, pit  # green leads red
+            assert notes["+$19.62"]["font"]["color"] == charts.TEXT
+    assert len(widths) == 1 and None not in widths, widths

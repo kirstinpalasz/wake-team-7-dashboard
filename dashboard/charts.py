@@ -373,6 +373,9 @@ def dot_range(
     return _house(fig, height=max(240, 62 * len(df) + 60))
 
 
+TOTAL_BOX = 72  # px: the width of every total box at the right of role_dots
+
+
 def role_dots(
     df: pd.DataFrame,
     label: str,
@@ -391,9 +394,9 @@ def role_dots(
     they arrive in, first at the top. `games` names the columns holding each
     dot's game count, for the hover text. `total`, if given, names a column
     whose value is written at the right end of each row ("+$19.62"), under
-    an "Overall" heading: money green when up and red when down, a rate in a
-    box shaded white at 50% and red (below) or green (above), deepest for
-    the rate furthest from 50%. `measure` is stored in the layout's meta so tests
+    an "Overall" heading, in a box of one width (TOTAL_BOX) shaded white at
+    the reference and red below or green above, deepest for the total
+    furthest from it. `measure` is stored in the layout's meta so tests
     can tell the charts apart.
     """
     d3 = _D3["cents" if kind == "money" else kind]
@@ -424,30 +427,26 @@ def role_dots(
     fig.update_layout(
         showlegend=True, meta={"measure": measure}, hovermode="y unified",
         legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom"},
-        margin={"l": 8, "r": 80 if total else 20, "t": 50, "b": 0},
+        margin={"l": 8, "r": TOTAL_BOX + 24 if total else 20, "t": 50, "b": 0},
     )
     if total:
-        # Rates shade on this chart's own range: white at 50%, full red or
-        # green for the rate furthest from 50%, the rest in proportion.
-        reach = float((df[total] - 0.5).abs().max()) or 1.0
+        # Totals shade on this chart's own range: white at the reference (50%
+        # or $0), full red or green for the total furthest from it, the rest
+        # in proportion. Every box has one width, so the column lines up.
+        reach = float((df[total] - reference).abs().max()) or 1.0
         for item, value in zip(df[label], df[total]):
             sign = "+" if value >= 0 else "−"
-            if kind == "money":
-                text = f"{sign}${abs(value):,.2f}"
-                color, box = ACCENT if value >= 0 else NEGATIVE, None
-            else:
-                # A rate sits in a box shaded like the season grid: red 0%,
-                # white 50%, green 100%, with dark text.
-                text = fmt(value, kind)
-                color, box = TEXT, rate_color(0.5 + (value - 0.5) / reach * 0.5)
+            text = f"{sign}${abs(value):,.2f}" if kind == "money" else fmt(value, kind)
             fig.add_annotation(
                 x=1.0, xref="paper", xanchor="left", xshift=10, y=item, yref="y",
-                text=text, showarrow=False, font={"color": color, "size": 13},
-                bgcolor=box, borderpad=2,
+                text=text, showarrow=False, font={"color": TEXT, "size": 13},
+                bgcolor=rate_color(0.5 + (value - reference) / reach * 0.5),
+                width=TOTAL_BOX, align="center", borderpad=2,
             )
         fig.add_annotation(
             x=1.0, xref="paper", xanchor="left", xshift=10, y=1.0, yref="paper",
             yanchor="bottom", text="<b>Overall</b>", showarrow=False, font={"size": 13},
+            width=TOTAL_BOX, align="center",
         )
     return fig
 
