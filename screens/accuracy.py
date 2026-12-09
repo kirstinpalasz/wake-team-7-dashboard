@@ -1,13 +1,14 @@
 """Screen 1: Market Efficiency  (design.md, section 1)
 
-An eyebrow naming the question, the opening sentence, a "So what" card, four
-headline tiles and the Game type choice, all above the fold. Then the
+An eyebrow naming the question, the opening sentence, a "So what" card and
+three cards of headline numbers, all above the fold; Game type, Seasons and
+Weeks in the sidebar, as on every screen. Then the
 favorite cover rate by season against the range chance would produce, a
-note on how much 2026* weighs (which also answers question 13, weeks 1 to 9
-like for like), and the average miss as a line from zero. Numbers come from
+note on how much 2026 (wk 1–9) weighs (which also answers question 13, weeks 1 to 9
+like for like), and a histogram of how far, and which way, the line missed. Numbers come from
 metrics.favorite_cover_rate, metrics.weeks_1_9_cover_rate and
-metrics.average_miss; this page only arranges them. On this page 2026 reads
-"2026*", explained in a footnote.
+metrics.average_miss and metrics.line_misses; this page only arranges them. 2026 reads "2026 (wk 1–9)"
+here as on every page.
 """
 
 import pandas as pd
@@ -16,19 +17,16 @@ from streamlit.errors import StreamlitPageNotFoundError
 
 from dashboard import charts, db, filters, metrics
 
-# Nothing sits in the sidebar here: Game type is on the page.
-st.set_page_config(initial_sidebar_state="collapsed")
-
 LATEST, BEFORE = metrics.ALL_SEASONS[-1], metrics.ALL_SEASONS[-2]
-FOOTNOTE = f"*{LATEST} = weeks 1–9 only, all regular season."
+EARLIER_SPAN = f"{metrics.ALL_SEASONS[0]}–{str(BEFORE)[-2:]}"  # "2023–25"
 
 
 # Cached for ten minutes: every viewer shares one answer. The connection is
 # opened on every run, outside the cache, so a missing password always shows
 # its message; the leading underscore keeps the engine out of the cache key.
 @st.cache_data(ttl=600)
-def load_cover_rates(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
-    return metrics.favorite_cover_rate(_engine, game_types)
+def load_cover_rates(_engine, game_types, seasons, weeks) -> pd.DataFrame:
+    return metrics.favorite_cover_rate(_engine, game_types, seasons, weeks)
 
 
 @st.cache_data(ttl=600)
@@ -37,13 +35,19 @@ def load_weeks_1_9(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=600)
-def load_miss(_engine, game_types: tuple[str, ...]) -> pd.DataFrame:
-    return metrics.average_miss(_engine, game_types)
+def load_miss(_engine, game_types, seasons, weeks) -> pd.DataFrame:
+    return metrics.average_miss(_engine, game_types, seasons, weeks)
+
+
+@st.cache_data(ttl=600)
+def load_line_misses(_engine, game_types, seasons, weeks) -> tuple[pd.DataFrame, float]:
+    df = metrics.line_misses(_engine, game_types, seasons, weeks)
+    return df, df.attrs["mean"]
 
 
 def season(year: int) -> str:
-    """How a season reads on this page: the half-season is "2026*"."""
-    return f"{year}*" if year == LATEST else str(year)
+    """How a season reads: the half-season is "2026 (wk 1–9)", as on every page."""
+    return metrics.season_label(year)
 
 
 def pct(rate: float) -> str:
@@ -78,99 +82,119 @@ def weeks_1_9_sentence(early: pd.DataFrame) -> str:
             f"{place} {metrics.ALL_SEASONS[0]}–{BEFORE} ({pct(low)} to {pct(high)}), and {inside}.")
 
 
-# Everything down to the tiles is drawn after the data loads, but sits above
-# the Game type choice, which has to be read first.
-top = st.container()
-game_types = filters.game_type(on_page=True, label=season)
+game_types, seasons, weeks, span = filters.all_three()  # the sidebar, as on every screen
+filters.not_applied(f"The “{season(LATEST)}, like for like” card always compares weeks 1 to 9 "
+                    "of every season.")
 engine = db.get_engine()
-rates = load_cover_rates(engine, game_types)
-early = load_weeks_1_9(engine, game_types)
-miss = load_miss(engine, game_types).assign(label=lambda d: d["season"].map(season))
+rates = load_cover_rates(engine, game_types, seasons, weeks)
+early = load_weeks_1_9(engine, game_types)  # every season, weeks 1 to 9: the like-for-like card
+miss = load_miss(engine, game_types, seasons, weeks)
+misses, mean_miss = load_line_misses(engine, game_types, seasons, weeks)
+if rates.empty:
+    charts.nothing_to_show()
+    st.stop()
 
 rates_out = int(outside_chance(rates).sum())
 all_rate = rates["covers"].sum() / rates["games"].sum()
-period = f"{metrics.ALL_SEASONS[0]} to {season(LATEST)}, {filters.games_words(game_types)}"
-latest = row_of(rates, LATEST)
-earlier = rates[rates["season"] < LATEST]
-earlier_rate = earlier["covers"].sum() / earlier["games"].sum()  # weighted by games
-earlier_span = f"{metrics.ALL_SEASONS[0]}–{str(BEFORE)[-2:]}"  # "2023–25"
-latest_miss, before_miss = row_of(miss, LATEST), row_of(miss, BEFORE)
+period = f"{span}, {filters.games_words(game_types)}"
+# Like for like: 2026 over weeks 1 to 9 against the same weeks of 2023 to 2025.
+early_latest = row_of(early, LATEST)
+early_before = early[early["season"] < LATEST]
+early_before_rate = early_before["covers"].sum() / early_before["games"].sum()  # weighted by games
+overall_miss = (miss["average_miss"] * miss["games"]).sum() / miss["games"].sum()
+latest_miss = row_of(miss, LATEST) if LATEST in set(miss["season"]) else None
+before_miss = row_of(miss, BEFORE) if BEFORE in set(miss["season"]) else None
 
-with top:
-    charts.eyebrow("QUESTION 1 · How well does the betting market predict games?")
-    if rates_out == 0:
-        charts.takeaway("No season's favorite cover rate is further from 50% than chance explains.")
-        charts.takeaway_card(
-            "<b>So what:</b> Favorites cover about half the time every season. The market "
-            "isn't systematically wrong about favorites, so there's no edge here to sell."
-        )
-    else:
-        charts.takeaway(
-            f"{rates_out} of {len(rates)} seasons' favorite cover rates are further "
-            "from 50% than chance explains."
-        )
-        charts.takeaway_card(
-            "<b>So what:</b> At least one season's favorites covered more or less often "
-            "than chance explains. Look closer before ruling out an edge."
-        )
-    charts.kpi_row([
-        {"label": "Favorites cover (all seasons)", "value": all_rate, "kind": "percent",
+charts.eyebrow("QUESTION 1 · How well does the betting market predict games?")
+if rates_out == 0:
+    charts.takeaway("No season's favorite cover rate is further from 50% than chance explains.")
+    charts.takeaway_card(
+        "<b>So what:</b> Favorites cover about half the time every season. The market "
+        "isn't systematically wrong about favorites, so there's no edge here to sell."
+    )
+else:
+    charts.takeaway(
+        f"{rates_out} of {len(rates)} seasons' favorite cover rates are further "
+        "from 50% than chance explains."
+    )
+    charts.takeaway_card(
+        "<b>So what:</b> At least one season's favorites covered more or less often "
+        "than chance explains. Look closer before ruling out an edge."
+    )
+
+miss_tiles = [{
+    "label": "Average miss (pts)", "value": overall_miss, "kind": "points",
+    "help": f"Average gap, in points, between the betting line and the final margin, "
+            f"{period}, pushes included.",
+}]
+if latest_miss is not None and before_miss is not None:
+    miss_tiles.append({
+        "label": f"Avg miss, {season(LATEST)} (pts)", "value": latest_miss["average_miss"],
+        "kind": "points", "delta": latest_miss["average_miss"] - before_miss["average_miss"],
+        "versus": f"vs {BEFORE}", "pts": True, "neutral": True,
+        "help": f"Average miss in {season(LATEST)} against {BEFORE}, over the weeks chosen.",
+    })
+charts.kpi_cards([
+    ("Favorites cover", [
+        {"label": "Favorites cover", "value": all_rate, "kind": "percent",
          "delta": all_rate - 0.5, "versus": "vs 50%", "pts": True, "neutral": True,
          "help": f"Share of all {rates['games'].sum():,} games, {period}, in which the "
                  "betting favorite covered the spread (pushes left out), against the 50% "
                  "a perfectly priced line would give."},
-        {"label": f"Favorites cover ({season(LATEST)})", "value": latest["cover_rate"],
-         "kind": "percent", "delta": latest["cover_rate"] - earlier_rate,
-         "versus": f"vs {earlier_span} avg", "pts": True, "neutral": True,
-         "help": f"Favorite cover rate over the {latest['games']:,} games of {LATEST} so "
-                 f"far (weeks 1 to 9), against {metrics.ALL_SEASONS[0]} to {BEFORE} "
-                 f"together ({pct(earlier_rate)}, {earlier['games'].sum():,} games, "
-                 "weighted by games)."},
-        {"label": f"Avg miss, {season(LATEST)} (pts)", "value": latest_miss["average_miss"],
-         "kind": "points", "delta": latest_miss["average_miss"] - before_miss["average_miss"],
-         "versus": f"vs {BEFORE}", "pts": True, "neutral": True,
-         "help": f"Average gap, in points, between the betting line and the final margin "
-                 f"in {LATEST} (weeks 1 to 9), against all of {BEFORE}; pushes included."},
         {"label": "Seasons outside chance range", "value": rates_out, "of": len(rates),
          "kind": "count", "good": rates_out == 0,
          "help": "Seasons whose favorite cover rate falls outside the range a 50% market "
                  "would land in 95% of the time with that many games."},
-    ])
+    ], f"{rates['games'].sum():,} games, {period}."),
+    (f"{season(LATEST)}, like for like", [
+        {"label": f"Favorites cover, {season(LATEST)}", "value": early_latest["cover_rate"],
+         "kind": "percent", "delta": early_latest["cover_rate"] - early_before_rate,
+         "versus": f"vs {EARLIER_SPAN} wk 1–9", "pts": True, "neutral": True,
+         "help": f"Favorite cover rate over the {early_latest['games']:,} games of "
+                 f"{season(LATEST)}, against weeks 1 to 9 of {metrics.ALL_SEASONS[0]} to "
+                 f"{BEFORE} together ({pct(early_before_rate)}, "
+                 f"{early_before['games'].sum():,} games, weighted by games)."},
+    ], "Half a season is compared only with the same nine weeks of earlier seasons."),
+    ("How far lines miss", miss_tiles,
+     "A big miss with no lean means noisy games, not a biased line."),
+])
 
 # A. Favorite cover rate by season, against chance.
 charts.headline(
     "Every season lands inside the chance range." if rates_out == 0
     else f"{rates_out} of {len(rates)} seasons land outside the chance range.",
     f"Share of games the favorite covered, {period}, pushes left out. Shaded band: where "
-    "a 50% market would land 95% of the time with that many games; "
-    f"{season(LATEST)}'s band is wider because it has fewer games.",
+    "a 50% market would land 95% of the time with that many games; a season with fewer "
+    "games has a wider band. Hover a season for its counts.",
 )
 charts.show(charts.chance_dots(with_games(rates), "row", "cover_rate", "games",
                                name="Favorite cover rate"))
 
-st.markdown(f"**How we weighted {season(LATEST)}**")
-st.caption(
-    f"{season(LATEST)} has {latest['games']:,} of {rates['games'].sum():,} games, so it "
-    f"counts for about {latest['games'] / rates['games'].sum():.0%} of the overall cover "
-    "rate, weighted by games. Its wider chance band shows it is less certain than a full "
-    f"season. {weeks_1_9_sentence(early)}"
-)
+if LATEST in seasons:
+    latest = row_of(rates, LATEST)
+    st.markdown(f"**How we weighted {season(LATEST)}**")
+    st.caption(
+        f"{season(LATEST)} has {latest['games']:,} of {rates['games'].sum():,} games, so it "
+        f"counts for about {latest['games'] / rates['games'].sum():.0%} of the overall cover "
+        "rate, weighted by games. Its wider chance band shows it is less certain than a full "
+        f"season. {weeks_1_9_sentence(early)}"
+    )
 
-# B. Average miss.
-typical = round(float(miss["average_miss"].mean()))
-miss_headline = f"Lines miss by about {typical} points a game"
-miss_headline += (", but not in any consistent direction." if rates_out == 0 else ".")
+# B. Which way the line misses.
+lean = "the favorite's side" if mean_miss > 0 else "the underdog's side"
 charts.headline(
-    miss_headline,
-    "Average gap, in points, between the betting line and the final margin, "
-    f"{period}, pushes included; scale starts at zero. A big average miss with a ~50% "
-    "cover rate means games are noisy, not that the line is biased.",
+    f"Lines miss by about {round(overall_miss)} points a game, but not in a consistent direction"
+    if abs(mean_miss) < 1 else
+    f"Lines miss by about {round(overall_miss)} points a game, leaning {abs(mean_miss):.1f} toward {lean}",
+    f"The favorite's final margin minus the spread, every game with a favorite, {period}, in "
+    "2-point bins. Right of the dashed line the favorite beat the line; left, the underdog "
+    f"did. The bars sit about evenly either side of 0 (average {mean_miss:+.1f} points).",
 )
-charts.show(charts.trend_line(
-    miss, "label", "average_miss", kind="points", from_zero=True, label_all=True, height=160,
-))
+charts.show(charts.histogram(misses, "bin_start", "games", 2,
+                             "Favorite's margin minus the spread (points)", mean=mean_miss))
+st.caption("Average miss by season: " + " · ".join(
+    f"{season(y)}: {m:.2f}" for y, m in zip(miss["season"], miss["average_miss"])) + " points.")
 
-st.caption(FOOTNOTE)
 try:
     st.page_link("screens/situations.py", label="Next: Where does the market get it wrong? →")
 except StreamlitPageNotFoundError:

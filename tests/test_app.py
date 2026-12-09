@@ -134,7 +134,7 @@ def test_ac9_screen2_same_lean_table(screen2):
         assert min(rates) <= 50 <= max(rates), f"{row['Situation']} leans one way"
     rest = t[t["Situation"] == "Team on shorter rest"].iloc[0]
     assert (rest["2023"], rest["2024"], rest["2025"]) == ("48.0%", "56.0%", "45.5%")
-    tile = [m for m in screen2.metric if m.label == "Same lean in all three full seasons"][0]
+    tile = [m for m in screen2.metric if m.label == "Same lean, 3 seasons"][0]
     assert tile.value == "0 of 6"
 
 
@@ -142,7 +142,7 @@ def test_ac10_screen2_names_tie(screen2):
     """AC-10: nothing lies outside its luck range, and the two furthest from
     50% are named as tied: non-division underdogs (47.17%, 636 games, +/-3.9)
     and indoor home teams (47.19%, 303 games, +/-5.6)."""
-    tile = [m for m in screen2.metric if m.label == "Situations outside their luck range"][0]
+    tile = [m for m in screen2.metric if m.label == "Outside luck range"][0]
     assert tile.value == "0 of 6"
     furthest = [m for m in screen2.metric if m.label == "Furthest situation from 50%"][0]
     assert furthest.value == "47.2%"
@@ -160,19 +160,19 @@ def test_ac10_screen2_names_tie(screen2):
 
 
 def test_ac20_screen2_2026_label(screen2):
-    """AC-20: wherever screen 2 shows 2026, it reads '2026 (through week 9)'."""
+    """AC-20: wherever screen 2 shows 2026, it reads '2026 (wk 1–9)'."""
     text = " ".join(
         [m.value for m in screen2.markdown] + [c.value for c in screen2.caption]
         + [s.value for s in screen2.subheader] + [h.value for h in screen2.header]
     )
     assert "2026" in text, "the all-seasons figures must say they include 2026"
-    assert not re.search(r"2026(?! \(through week 9\))", text)
+    assert not re.search(r"2026(?! \(wk 1–9\))", text)
 
 
 # --- Issue #19: screen 3, Which teams beat the market? ---------------------
 
 SCREEN3 = ROOT / "screens" / "teams.py"
-PAIRS = ["2023 to 2024", "2024 to 2025", "2025 to 2026 (through week 9)"]
+PAIRS = ["2023 to 2024", "2024 to 2025", "2025 to 2026 (wk 1–9)"]
 
 
 @pytest.fixture(scope="module")
@@ -260,24 +260,53 @@ def test_ac11_screen3_best_worst(screen3):
     assert "DET covered most (60.7%), TEN least (35.1%)" in best_worst_headline(screen3)
 
 
+def season_grid(at: AppTest) -> tuple[dict, dict]:
+    """Screen 3's team-by-season grid: team -> {season: cell text}, and
+    team -> {season: tooltip text}."""
+    found = []
+    for chart in at.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") == "team by season":
+            found.append(spec["data"][0])
+    assert len(found) == 1, "one team-by-season grid"
+    grid = found[0]
+    cells, tips = {}, {}
+    for team, text_row, tip_row in zip(grid["y"], grid["text"], grid["customdata"]):
+        cells[team] = dict(zip(grid["x"], text_row))
+        tips[team] = dict(zip(grid["x"], tip_row))
+    return cells, tips
+
+
 def test_ac13_screen3_det_by_season(screen3):
     """AC-13: in the team-by-team table (all 32 teams, a column per season),
     DET reads 70.0% for 2023 (20 games), 70.6% for 2024 (17), 47.1% for 2025
-    (17) and 42.9% for 2026 (through week 9) (7). Each cell reads like
-    "70.0% (20 games)"."""
-    tables = [t.value for t in screen3.dataframe if "Team" in t.value.columns]
-    assert len(tables) == 1, "one team-by-team table with a Team column"
-    t = tables[0]
-    assert len(t) == 32
-    det = t[t["Team"] == "DET"].iloc[0]
+    (17) and 42.9% for 2026 (wk 1–9) (7). Each cell reads like
+    "70.0% (20 games)". (Since #65 the table is a grid chart, so each cell
+    can carry a tooltip.)"""
+    cells, _ = season_grid(screen3)
+    assert len(cells) == 32
     expected = {
         "2023": ("70.0%", 20), "2024": ("70.6%", 17), "2025": ("47.1%", 17),
-        "2026 (through week 9)": ("42.9%", 7),
+        "2026 (wk 1–9)": ("42.9%", 7),
     }
     for season, (rate, games) in expected.items():
-        assert season in t.columns, f"no column {season!r}: {list(t.columns)}"
-        cell = str(det[season])
+        assert season in cells["DET"], f"no column {season!r}: {list(cells['DET'])}"
+        cell = str(cells["DET"][season])
         assert re.fullmatch(rf"{re.escape(rate)} \({games}( games)?\)", cell), (season, cell)
+
+
+def test_screen3_grid_tooltip_gives_records(screen3, engine):
+    """Hovering a cell shows the team's record and its record against the
+    spread that season: DET 2023 reads 14-6-0 against the spread, and its
+    win-loss record equals an independent count."""
+    _, tips = season_grid(screen3)
+    tip = tips["DET"]["2023"]
+    where = "season = 2023 AND result IS NOT NULL AND 'DET' IN (home_team, away_team)"
+    side = "CASE WHEN home_team = 'DET' THEN 1 ELSE -1 END"
+    wins = scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {side} * result > 0")
+    losses = scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {side} * result < 0")
+    assert f"Record: {wins}-{losses}" in tip, tip
+    assert "Against the spread: 14-6-0" in tip, tip
 
 
 def test_ac15_screen3_carryover(screen3):
@@ -304,7 +333,7 @@ def test_ac16_screen3_top_eight(screen3):
 
 def test_ac20_screen3_2026_label(screen3):
     """AC-20: wherever screen 3 shows 2026 (headlines, captions, tiles, table
-    headers and cells, chart labels), it reads '2026 (through week 9)'."""
+    headers and cells, chart labels), it reads '2026 (wk 1–9)'."""
     parts = (
         [m.value for m in screen3.markdown] + [c.value for c in screen3.caption]
         + [s.value for s in screen3.subheader] + [h.value for h in screen3.header]
@@ -315,8 +344,8 @@ def test_ac20_screen3_2026_label(screen3):
     for chart in bar_charts(screen3):
         parts += list(chart)
     text = " ".join(parts)
-    assert "2026 (through week 9)" in text, "screen 3 shows 2026 figures and must label them"
-    assert not re.search(r"2026(?! \(through week 9\))", text)
+    assert "2026 (wk 1–9)" in text, "screen 3 shows 2026 figures and must label them"
+    assert not re.search(r"2026(?! \(wk 1–9\))", text)
 
 
 # --- Issue #22: Seasons filter on screens 2 and 3 --------------------------
@@ -345,10 +374,9 @@ def test_ac14_season_table_keeps_all_seasons():
     """AC-14: given only 2026 selected under Seasons, when screen 3 loads,
     then the season-by-season table still shows all four seasons."""
     at = pick_seasons(SCREEN3, [2026])
-    tables = [t.value for t in at.dataframe if "Team" in t.value.columns]
-    assert len(tables) == 1, "one team-by-team table with a Team column"
-    for season in ["2023", "2024", "2025", "2026 (through week 9)"]:
-        assert season in tables[0].columns, f"no column {season!r}"
+    cells, _ = season_grid(at)
+    for season in ["2023", "2024", "2025", "2026 (wk 1–9)"]:
+        assert season in cells["DET"], f"no column {season!r}"
 
 
 # --- Issue #17: screen 1, How accurate is the market? ----------------------
@@ -358,9 +386,9 @@ def test_ac14_season_table_keeps_all_seasons():
 
 SCREEN1 = ROOT / "screens" / "accuracy.py"
 # Issue #49 (Make it yours, approved by Bryce Gilmore): screen 1 writes 2026 as
-# "2026*" with a footnote, and draws the full-season and weeks 1 to 9 rates in
+# "2026 (wk 1–9)" with a footnote, and draws the full-season and weeks 1 to 9 rates in
 # one chart. The numbers checked below are unchanged.
-SEASONS = ["2023", "2024", "2025", "2026*"]
+SEASONS = ["2023", "2024", "2025", "2026 (wk 1–9)"]
 FULL = "Favorite cover rate"  # the chart's dots, by legend name
 
 
@@ -379,7 +407,7 @@ def screen1_charts(at: AppTest) -> tuple[list, list]:
     dots, lines = [], []
     for chart in at.get("plotly_chart"):
         traces = json.loads(chart.proto.spec)["data"]
-        (dots if any(t["type"] == "bar" for t in traces) else lines).append(traces)
+        (dots if any(t.get("name") == FULL for t in traces) else lines).append(traces)
     return dots, lines
 
 
@@ -398,7 +426,7 @@ def season_rows(traces: list, dot_name: str = FULL) -> dict[str, tuple[float, fl
 def row_for(rows: dict, season: str, games: int) -> tuple[float, float, float]:
     """The one chart row for `season` whose label also gives its game count,
     such as "2023 (271 games; 128 in wks 1–9)" (full season, then weeks 1
-    to 9) or "2026* (130 games)"."""
+    to 9) or "2026 (wk 1–9) (130 games)"."""
     found = [y for y in rows if y.startswith(season)
              and re.search(rf"\b{games} (games|in wks)\b", y)]
     assert len(found) == 1, f"one row for {season} with {games} games, got {list(rows)}"
@@ -414,31 +442,38 @@ def check_rates(rows: dict, expected: list[tuple[str, int, float]]) -> None:
 def test_ac1_screen1_shows_cover_rates(screen1):
     """AC-1: given all games, the favorite cover rate reads 52.0% for 2023
     (271 games), 52.7% for 2024 (281), 48.6% for 2025 (284) and 51.5% for
-    2026 (through week 9) (130). The full-season dots of the range chart,
+    2026 (wk 1–9) (130). The full-season dots of the range chart,
     one row per season, each row labeled with its game count."""
     dots, _ = screen1_charts(screen1)
     assert len(dots) == 1, "one range chart: full season and weeks 1 to 9 together"
     check_rates(season_rows(dots[0]), [
         ("2023", 271, 0.520), ("2024", 281, 0.527), ("2025", 284, 0.486),
-        ("2026*", 130, 0.515),
+        ("2026 (wk 1–9)", 130, 0.515),
     ])
 
 
 def test_ac4_screen1_shows_average_miss(screen1):
     """AC-4: given all games, the average miss reads 9.98 points for 2023,
-    9.70 for 2024, 9.67 for 2025 and 9.49 for 2026 (through week 9), on the
-    line chart (C) and on the 2026 average miss tile."""
-    _, lines = screen1_charts(screen1)
-    assert len(lines) == 1, "one line chart: the average miss by season"
-    line = [t for t in lines[0] if t["type"] == "scatter"][0]
-    shown = dict(zip(line["x"], values(line["y"])))
-    expected = dict(zip(SEASONS, [9.98, 9.70, 9.67, 9.49]))
-    assert set(shown) == set(expected)
-    for season, miss in expected.items():
-        assert round(shown[season], 2) == miss, season
-    tiles = [m for m in screen1.metric if "miss" in m.label.lower()]
+    9.70 for 2024, 9.67 for 2025 and 9.49 for 2026 (wk 1–9): in the line
+    under the miss histogram, and on the 2026 average miss tile."""
+    found = [c.value for c in screen1.caption if c.value.startswith("Average miss by season")]
+    assert len(found) == 1, [c.value for c in screen1.caption]
+    for season, miss in zip(SEASONS, ["9.98", "9.70", "9.67", "9.49"]):
+        assert f"{season}: {miss}" in found[0], (season, found[0])
+    tiles = [m for m in screen1.metric if "avg miss" in m.label.lower()]
     assert len(tiles) == 1, [m.label for m in screen1.metric]
     assert tiles[0].value == "9.49"
+
+
+def test_screen1_miss_histogram(screen1, engine):
+    """The line's miss from the favorite's side, in 2-point bins, with a
+    dashed line at 0: the bars add up to every game with a favorite."""
+    _, others = screen1_charts(screen1)
+    bars = [t for traces in others for t in traces if t["type"] == "bar"]
+    assert len(bars) == 1, "one histogram"
+    games = scalar(engine, "SELECT count(*) FROM game WHERE result IS NOT NULL "
+                   "AND spread_line IS NOT NULL AND spread_line <> 0")
+    assert sum(values(bars[0]["y"])) == games
 
 
 def test_ac6_screen1_luck_ranges(screen1):
@@ -456,9 +491,8 @@ def test_ac6_screen1_luck_ranges(screen1):
 
 
 def test_ac20_screen1_2026_label(screen1):
-    """AC-20, as screen 1 writes it since Issue #49: wherever screen 1 shows
-    2026 (headlines, captions, tiles, chart labels), it reads '2026*', and one
-    footnote says what the star means."""
+    """AC-20: wherever screen 1 shows 2026 (headlines, captions, tiles, chart
+    labels), it reads '2026 (wk 1–9)', as on every screen; no footnote needed."""
     dots, lines = screen1_charts(screen1)
     parts = (
         [m.value for m in screen1.markdown] + [c.value for c in screen1.caption]
@@ -469,26 +503,23 @@ def test_ac20_screen1_2026_label(screen1):
         for t in traces:
             parts += [str(v) for v in t.get("y", []) if isinstance(v, str)]
             parts += [str(v) for v in t.get("x", []) if isinstance(v, str)]
-    footnote = "*2026 = weeks 1–9 only, all regular season."
-    assert parts.count(footnote) == 1, "one footnote explains 2026*"
-    parts.remove(footnote)
     text = " ".join(parts)
-    assert "2026*" in text, "screen 1 shows 2026 figures and must label them"
-    assert not re.search(r"2026(?!\*)", text)
+    assert "2026 (wk 1–9)" in text, "screen 1 shows 2026 figures and must label them"
+    assert not re.search(r"2026(?! \(wk 1–9\))", text)
 
 
 def test_ac22_screen1_weeks_1_9(screen1):
     """AC-22 and AC-23, as screen 1 answers question 13 since Issue #56 (locked
-    test change approved by Bryce Gilmore): the "How we weighted 2026*" note
-    compares 2026* over weeks 1 to 9 (51.5%) with 2023 to 2025 over the same
+    test change approved by Bryce Gilmore): the "How we weighted 2026 (wk 1–9)" note
+    compares 2026 (wk 1–9) over weeks 1 to 9 (51.5%) with 2023 to 2025 over the same
     weeks (53.7% to 54.8%), every season inside its chance range."""
     note = weighting_note(screen1)
-    assert "over weeks 1–9, 2026* (51.5%)" in note, note
+    assert "over weeks 1–9, 2026 (wk 1–9) (51.5%)" in note, note
     assert "2023–2025 (53.7% to 54.8%)" in note, note
     assert "every season is inside its chance range" in note, note
 
 
-# --- Issue #56: the 2026* weighting note and the 2026* tile -----------------
+# --- Issue #56: the 2026 (wk 1–9) weighting note and the 2026 (wk 1–9) tile -----------------
 
 GAMES_SQL = """
     FROM game
@@ -501,8 +532,8 @@ CHOICES = {"All games": ["REG", "WC", "DIV", "CON", "SB"], "Regular season only"
 
 
 def weighting_note(at: AppTest) -> str:
-    """The text under "How we weighted 2026*"."""
-    assert any("How we weighted 2026*" in m.value for m in at.markdown)
+    """The text under "How we weighted 2026 (wk 1–9)"."""
+    assert any("How we weighted 2026 (wk 1–9)" in m.value for m in at.markdown)
     found = [c.value for c in at.caption if "of the overall cover rate" in c.value]
     assert len(found) == 1, [c.value for c in at.caption]
     return found[0]
@@ -519,7 +550,7 @@ def screen1_at(choice: str) -> AppTest:
 
 @pytest.mark.parametrize("choice", list(CHOICES))
 def test_screen1_2026_weight_reconciles(engine, choice):
-    """The note's games and share: 2026* has 130 of 966 games (about 13%)
+    """The note's games and share: 2026 (wk 1–9) has 130 of 966 games (about 13%)
     with all games, 130 of 927 (about 14%) with regular season only, each
     counted here by independent SQL."""
     params = {"game_types": CHOICES[choice]}
@@ -527,28 +558,29 @@ def test_screen1_2026_weight_reconciles(engine, choice):
     total = scalar(engine, "SELECT count(*)" + GAMES_SQL, params)
     note = weighting_note(screen1_at(choice))
     assert note.startswith(
-        f"2026* has {latest} of {total:,} games, so it counts for about "
+        f"2026 (wk 1–9) has {latest} of {total:,} games, so it counts for about "
         f"{latest / total:.0%} of the overall cover rate, weighted by games."
     ), note
 
 
 @pytest.mark.parametrize("choice", list(CHOICES))
 def test_screen1_2026_tile_vs_2023_2025_reconciles(engine, choice):
-    """The 2026* tile compares its rate with the 2023 to 2025 cover rate,
-    weighted by games, in points: both computed here by independent SQL."""
+    """The 2026 (wk 1–9) tile compares like for like: its rate with the 2023
+    to 2025 cover rate over the same weeks 1 to 9, weighted by games, in
+    points; both computed here by independent SQL."""
     params = {"game_types": CHOICES[choice]}
     rate = scalar(engine, f"SELECT avg(CASE WHEN {COVERED} THEN 1.0 ELSE 0 END)"
                   + GAMES_SQL + " AND season = 2026", params)
     before = scalar(engine, f"SELECT avg(CASE WHEN {COVERED} THEN 1.0 ELSE 0 END)"
-                    + GAMES_SQL + " AND season < 2026", params)
+                    + GAMES_SQL + " AND season < 2026 AND week <= 9", params)
     change = float(rate) - float(before)
     at = screen1_at(choice)
-    found = [m for m in at.metric if m.label == "Favorites cover (2026*)"]
+    found = [m for m in at.metric if m.label == "Favorites cover, 2026 (wk 1–9)"]
     assert len(found) == 1, [m.label for m in at.metric]
     assert found[0].value == f"{float(rate):.1%}"
     shown = f"{abs(change) * 100:.1f}"
     sign = "" if float(shown) == 0 else "+" if change > 0 else "-"
-    assert found[0].delta == f"{sign}{shown} pts vs 2023–25 avg"
+    assert found[0].delta == f"{sign}{shown} pts vs 2023–25 wk 1–9"
 
 
 # --- Issue #20: screen 4, What explains it on the field? -------------------
@@ -633,12 +665,12 @@ def test_ac19_screen4_carryover(screen4):
 
 def test_ac20_screen4_2026_label(screen4):
     """AC-20: wherever screen 4 shows 2026 (headlines, captions, tiles, table
-    headers), it reads '2026 (through week 9)'."""
+    headers), it reads '2026 (wk 1–9)'."""
     text = screen4_words(screen4)
     for table in screen4.dataframe:
         text += " " + " ".join([str(c) for c in table.value.columns] + cells(table.value))
-    assert "2026 (through week 9)" in text
-    assert not re.search(r"2026(?! \(through week 9\))", text)
+    assert "2026 (wk 1–9)" in text
+    assert not re.search(r"2026(?! \(wk 1–9\))", text)
 
 
 # --- Issue #21: Game type filter on all four screens -----------------------
@@ -675,13 +707,13 @@ def pick_game_type(path: Path, choice: str) -> AppTest:
 def test_game_type_filter_on_every_screen(engine, path):
     """Spec, Filters: screens 1 to 4 each offer Game type, All games (the
     default) or Regular season only, and the screen redraws without error
-    when Regular season only is chosen. It sits in the sidebar, except on
-    screen 1, which since Issue #49 shows it on the page under the tiles."""
+    when Regular season only is chosen. It sits in the sidebar on every
+    screen (screen 1 too, since the shared filters)."""
     at = AppTest.from_file(str(path), default_timeout=60)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     found = game_type_filter(at)
-    assert in_sidebar(at, found) == (path != SCREEN1)
+    assert in_sidebar(at, found)
     assert list(found.options) == GAME_TYPE_CHOICES
     assert found.value == "All games"
     found.set_value("Regular season only").run()
@@ -691,13 +723,13 @@ def test_game_type_filter_on_every_screen(engine, path):
 def test_ac2_screen1_regular_season_cover_rates(engine):
     """AC-2: given Regular season only, chart A on screen 1 reads 53.1% for
     2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and 51.5%
-    for 2026 (through week 9) (130)."""
+    for 2026 (wk 1–9) (130)."""
     at = pick_game_type(SCREEN1, "Regular season only")
     dots, _ = screen1_charts(at)
     assert len(dots) == 1, "one range chart: full season and weeks 1 to 9 together"
     check_rates(season_rows(dots[0]), [
         ("2023", 258, 0.531), ("2024", 268, 0.534), ("2025", 271, 0.483),
-        ("2026*", 130, 0.515),
+        ("2026 (wk 1–9)", 130, 0.515),
     ])
 
 
@@ -944,3 +976,100 @@ def test_screen_header_question_then_so_what(number, page, engine):
     assert eyebrow, f"screen {number} has no QUESTION {number} line"
     assert card, f"screen {number} has no So what box"
     assert eyebrow[0] < card[0], "the question comes before the So what box"
+
+
+def test_screen2_short_tile_labels_keep_full_wording_in_help(screen2):
+    """Short tile labels so nothing is cut off; the full wording is in the
+    tile's hover help."""
+    tiles = {m.label: m for m in screen2.metric}
+    assert "situations outside their luck range" in tiles["Outside luck range"].help.lower()
+    assert "all three full seasons" in tiles["Same lean, 3 seasons"].help.lower()
+
+
+def test_screen3_least_often_bars_worst_first(screen3):
+    """The least-often chart lists the worst team at the top: TEN first."""
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        bars = [t for t in spec["data"] if t["type"] == "bar"]
+        if bars and any(y.startswith("TEN") for y in bars[0]["y"]):
+            assert spec["layout"]["yaxis"]["categoryorder"] == "total descending"
+            return
+    raise AssertionError("no least-often chart")
+
+
+# --- The same filters on every screen ---------------------------------------
+
+@pytest.mark.parametrize("page", ["accuracy.py", "situations.py", "teams.py", "on_field.py"])
+def test_every_screen_has_game_type_seasons_weeks(page, engine):
+    """Every question screen offers Game type, Seasons and Weeks, in that
+    order, in the sidebar."""
+    at = AppTest.from_file(str(ROOT / "screens" / page), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert [r.label for r in at.sidebar.radio] == ["Game type"]
+    assert [m.label for m in at.sidebar.multiselect] == ["Seasons"]
+    assert [s.label for s in at.sidebar.slider][:1] == ["Weeks"]
+
+
+def test_screen1_seasons_and_weeks_filter_the_chart(engine):
+    """Seasons 2023 and 2024 with weeks 1 to 9: the range chart has two rows,
+    each the favorite cover rate over those weeks by independent SQL."""
+    at = pick_seasons(SCREEN1, [2023, 2024])
+    at.sidebar.slider[0].set_value((1, 9)).run()
+    assert not at.exception, [e.value for e in at.exception]
+    dots, _ = screen1_charts(at)
+    rows = season_rows(dots[0])
+    assert len(rows) == 2, list(rows)
+    for season in (2023, 2024):
+        rate = scalar(engine, f"SELECT avg(CASE WHEN {COVERED} THEN 1.0 ELSE 0 END)"
+                      + GAMES_SQL + " AND season = :s AND week <= 9",
+                      {"game_types": CHOICES["All games"], "s": season})
+        label = [y for y in rows if y.startswith(str(season))][0]
+        assert round(rows[label][0], 4) == round(float(rate), 4)
+
+
+def test_screens_1_and_2_show_cards(screen1, screen2):
+    """Screens 1 and 2 put their numbers in cards, as screens 3 and 4 do."""
+    assert [h.value for h in screen1.subheader][:3] == [
+        "Favorites cover", "2026 (wk 1–9), like for like", "How far lines miss"]
+    assert [h.value for h in screen2.subheader][:3] == [
+        "Home field", "Furthest from 50%", "Beyond chance?"]
+
+
+def test_screen3_minimum_games_slider(engine):
+    """Minimum games per team at 62 leaves out every team with fewer games
+    from the best and worst bars: each bar's team has at least 62."""
+    at = AppTest.from_file(str(SCREEN3), default_timeout=60)
+    at.run()
+    found = [s for s in at.sidebar.slider if s.label == "Minimum games per team"]
+    assert len(found) == 1 and found[0].value == 0
+    found[0].set_value(62).run()
+    assert not at.exception, [e.value for e in at.exception]
+    for chart in bar_charts(at):
+        for label in chart:
+            assert int(re.search(r"\((\d+) games\)", label).group(1)) >= 62, label
+
+
+def test_screen3_charts_report_clicks_and_unified_hover(screen3):
+    """The ranked bars and the favorite/underdog charts can be clicked (each
+    point carries its team), and the dot charts show one tooltip per row."""
+    for chart in screen3.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        if spec["layout"].get("meta", {}).get("measure") in ("spread", "moneyline"):
+            assert spec["layout"]["hovermode"] == "y unified"
+            dots = [t for t in spec["data"] if (t.get("name") or "").startswith("As ")]
+            for t in dots:
+                assert [d[0] for d in t["customdata"]] == list(t["y"])
+    assert sum(1 for c in screen3.get("plotly_chart") if c.proto.selection_mode) >= 4
+
+
+def test_screen2_tooltips_by_season_and_click_breakdown(screen2):
+    """Each situation's tooltip adds its rate in each full season, and the
+    chart can be clicked; with nothing clicked, the page invites a click."""
+    chart = [c for c in screen2.get("plotly_chart")][0]
+    spec = json.loads(chart.proto.spec)
+    dots = [t for t in spec["data"] if t["type"] == "scatter"][0]
+    for text in dots["hovertext"]:
+        assert "By season: 2023 " in text and "Luck range" in text, text
+    assert chart.proto.selection_mode
+    assert any("Click a situation" in c.value for c in screen2.caption)

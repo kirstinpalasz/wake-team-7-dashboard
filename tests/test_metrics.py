@@ -56,7 +56,7 @@ def test_ac1_favorite_cover_rate_reconciles(engine, fav):
         covers, n = independent_favorite_covers(engine, season)
         assert (row["covers"], row["games"]) == (covers, n)
         assert row["cover_rate"] == pytest.approx(covers / n)
-    assert fav.loc[2026, "label"] == "2026 (through week 9)"
+    assert fav.loc[2026, "label"] == "2026 (wk 1–9)"
 
 
 def test_ac3_cover_rate_excludes_pushes(engine, fav):
@@ -110,7 +110,7 @@ def test_ac4_average_miss_reconciles(engine):
         )
         assert df.loc[season, "games"] == games
         assert df.loc[season, "average_miss"] == pytest.approx(float(total) / games)
-    assert df.loc[2026, "label"] == "2026 (through week 9)"
+    assert df.loc[2026, "label"] == "2026 (wk 1–9)"
 
 
 def test_ac22_weeks_1_9_rate_reconciles(engine):
@@ -137,7 +137,7 @@ def test_ac22_weeks_1_9_rate_reconciles(engine):
             {"s": season},
         )
         assert (row["covers"], row["games"]) == (covers, n)
-    assert early.loc[2026, "label"] == "2026 (through week 9)"
+    assert early.loc[2026, "label"] == "2026 (wk 1–9)"
     reg_only = metrics.weeks_1_9_cover_rate(engine, ("REG",)).set_index("season")
     pd.testing.assert_frame_equal(reg_only, early)
 
@@ -223,7 +223,7 @@ def test_team_covers_add_up_to_games(engine, teams):
 
 def test_ac13_det_by_season_reconciles(engine, teams_by_season):
     """AC-13: DET 70.0% (20) in 2023, 70.6% (17) in 2024, 47.1% (17) in 2025,
-    42.9% (7) in 2026 (through week 9); each equals the independent SQL
+    42.9% (7) in 2026 (wk 1–9); each equals the independent SQL
     answer."""
     expected = {2023: (0.700, 20), 2024: (0.706, 17), 2025: (0.471, 17), 2026: (0.429, 7)}
     det = teams_by_season[teams_by_season["team"] == "DET"].set_index("season")
@@ -234,7 +234,7 @@ def test_ac13_det_by_season_reconciles(engine, teams_by_season):
         assert round(row["cover_rate"], 3) == rate
         covers, n = independent_team_covers(engine, "DET", season)
         assert (row["covers"], row["games"]) == (covers, n)
-    assert det.loc[2026, "label"] == "2026 (through week 9)"
+    assert det.loc[2026, "label"] == "2026 (wk 1–9)"
 
 
 def test_team_seasons_pool_to_all_seasons(teams, teams_by_season):
@@ -392,7 +392,7 @@ def test_ac15_cover_carryover_reconciles(engine):
     assert [round(c, 2) for c in df["correlation"]] == [0.10, -0.08, -0.01]
     assert list(df["teams"]) == [32, 32, 32]
     assert list(df["small_sample"]) == [False, False, True]
-    assert df.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)"
+    assert df.iloc[2]["pair_label"] == "2025 to 2026 (wk 1–9)"
     for row in df.itertuples():
         expected = scalar(
             engine,
@@ -590,7 +590,7 @@ def test_ac19_onfield_carryover_reconciles(engine):
                 {"f": row.from_season, "t": row.to_season},
             )
             assert row.teams == teams, (measure, row.pair_label)
-        assert rows.iloc[2]["pair_label"] == "2025 to 2026 (through week 9)", measure
+        assert rows.iloc[2]["pair_label"] == "2025 to 2026 (wk 1–9)", measure
 
 
 # --- Issue #21: Game type filter on all four screens -----------------------
@@ -615,7 +615,7 @@ def independent_regular_season_covers(engine, season: int) -> tuple[int, int]:
 def test_ac2_regular_season_cover_rates(engine):
     """AC-2: given Regular season only, the favorite cover rate reads 53.1%
     for 2023 (258 games), 53.4% for 2024 (268), 48.3% for 2025 (271) and
-    51.5% for 2026 (through week 9) (130); each equals the independent SQL
+    51.5% for 2026 (wk 1–9) (130); each equals the independent SQL
     answer."""
     fav = metrics.favorite_cover_rate(
         engine, metrics.game_types_for(REGULAR_ONLY)
@@ -833,3 +833,92 @@ def test_spread_profit_reconciles(engine, roles):
         expected = row["covers"] * 10000 / 110 - misses * 100
         assert row["spread_profit"] == pytest.approx(expected, abs=0.01), row["team"]
         assert row["spread_profit_per_100"] == pytest.approx(expected / row["bets"])
+
+
+# --- Seasons and Weeks on every screen; the line-miss histogram -------------
+
+REG = ("REG",)
+
+
+def test_favorite_cover_rate_follows_seasons_and_weeks(engine):
+    """With seasons 2024-2025 and weeks 1 to 9, each season's favorite covers
+    and games equal an independent count."""
+    df = metrics.favorite_cover_rate(engine, metrics.ALL_GAME_TYPES, (2024, 2025), (1, 9))
+    assert list(df["season"]) == [2024, 2025]
+    for _, row in df.iterrows():
+        games = scalar(engine, "SELECT count(*) FROM game WHERE season = :s AND week <= 9 "
+                       "AND result IS NOT NULL AND spread_line IS NOT NULL AND result <> spread_line",
+                       {"s": int(row["season"])})
+        covers = scalar(engine, "SELECT count(*) FROM game WHERE season = :s AND week <= 9 "
+                        "AND ((spread_line > 0 AND result > spread_line) "
+                        "OR (spread_line < 0 AND result < spread_line))", {"s": int(row["season"])})
+        assert (row["games"], row["covers"]) == (games, covers)
+
+
+def test_average_miss_follows_seasons_and_weeks(engine):
+    df = metrics.average_miss(engine, metrics.ALL_GAME_TYPES, (2023,), (10, 22))
+    expected = scalar(engine, "SELECT avg(abs(result - spread_line)) FROM game WHERE season = 2023 "
+                      "AND week BETWEEN 10 AND 22 AND result IS NOT NULL AND spread_line IS NOT NULL")
+    assert list(df["season"]) == [2023]
+    assert math.isclose(df.iloc[0]["average_miss"], float(expected), abs_tol=1e-9)
+
+
+def test_situation_cover_rate_follows_weeks(engine):
+    """Home team, weeks 1 to 9, all seasons: covers and games equal an
+    independent count."""
+    df = metrics.situation_cover_rate(engine, metrics.ALL_GAME_TYPES, metrics.ALL_SEASONS, (1, 9))
+    home = df[(df["situation"] == "Home team") & df["season"].isna()].iloc[0]
+    games = scalar(engine, "SELECT count(*) FROM game WHERE location = 'Home' AND week <= 9 "
+                   "AND result IS NOT NULL AND spread_line IS NOT NULL AND result <> spread_line")
+    covers = scalar(engine, "SELECT count(*) FROM game WHERE location = 'Home' AND week <= 9 "
+                    "AND result IS NOT NULL AND spread_line IS NOT NULL AND result > spread_line")
+    assert (home["games"], home["covers"]) == (games, covers)
+
+
+def test_on_field_follows_weeks(engine):
+    """Weeks 1 to 9: DET 2023's close-game win rate and cover rate equal an
+    independent answer over those weeks only."""
+    df = metrics.team_on_field_by_season(engine, metrics.ALL_GAME_TYPES, (1, 9))
+    det = df[(df["team"] == "DET") & (df["season"] == 2023)].iloc[0]
+    margin = ("CASE WHEN home_team = 'DET' THEN result ELSE -result END")
+    where = ("season = 2023 AND week <= 9 AND result IS NOT NULL "
+             "AND 'DET' IN (home_team, away_team)")
+    close = scalar(engine, f"SELECT avg(CASE WHEN {margin} > 0 THEN 1.0 WHEN {margin} = 0 "
+                   f"THEN 0.5 ELSE 0 END) FROM game WHERE {where} AND abs(result) <= 8")
+    cover = scalar(engine, f"SELECT avg(CASE WHEN home_team = 'DET' THEN (result > spread_line)::int "
+                   f"ELSE (result < spread_line)::int END) FROM game WHERE {where} "
+                   "AND spread_line IS NOT NULL AND result <> spread_line")
+    assert math.isclose(det["close_game_win_rate"], float(close), abs_tol=1e-9)
+    assert math.isclose(det["cover_rate"], float(cover), abs_tol=1e-9)
+
+
+def test_line_misses_histogram_reconciles(engine):
+    """The favorite's margin against the line, in 2-point bins: the games add
+    up to every game with a favorite, and the 0-to-2 bin and the average
+    equal independent answers."""
+    df = metrics.line_misses(engine, metrics.ALL_GAME_TYPES, metrics.ALL_SEASONS, metrics.ALL_WEEKS)
+    base = ("FROM game WHERE result IS NOT NULL AND spread_line IS NOT NULL AND spread_line <> 0")
+    miss = "sign(spread_line) * (result - spread_line)"
+    assert df["games"].sum() == scalar(engine, f"SELECT count(*) {base}")
+    zero = scalar(engine, f"SELECT count(*) {base} AND {miss} >= 0 AND {miss} < 2")
+    assert df.loc[df["bin_start"] == 0, "games"].iloc[0] == zero
+    mean = scalar(engine, f"SELECT avg({miss}) {base}")
+    assert math.isclose(df.attrs["mean"], float(mean), abs_tol=1e-9)
+
+
+def test_team_records_by_season_reconcile(engine):
+    """DET 2023: wins, losses, ties, and covers, misses, pushes against the
+    spread, each equal to an independent count."""
+    df = metrics.team_records_by_season(engine, metrics.ALL_GAME_TYPES)
+    det = df[(df["team"] == "DET") & (df["season"] == 2023)].iloc[0]
+    side = "CASE WHEN home_team = 'DET' THEN 1 ELSE -1 END"
+    where = "season = 2023 AND result IS NOT NULL AND 'DET' IN (home_team, away_team)"
+    count = lambda cond: scalar(engine, f"SELECT count(*) FROM game WHERE {where} AND {cond}")
+    assert det["wins"] == count(f"{side} * result > 0")
+    assert det["losses"] == count(f"{side} * result < 0")
+    assert det["ties"] == count("result = 0")
+    ats = "spread_line IS NOT NULL"
+    assert det["covers"] == count(f"{ats} AND {side} * (result - spread_line) > 0")
+    assert det["misses"] == count(f"{ats} AND {side} * (result - spread_line) < 0")
+    assert det["pushes"] == count(f"{ats} AND result = spread_line")
+    assert det["covers"] == 14 and det["covers"] + det["misses"] == 20  # AC-13: 70.0% of 20

@@ -66,7 +66,7 @@ def test_kpi_row_shows_each_tile_with_its_comparison():
 
 
 def test_season_names_all_stay_on_the_axis():
-    seasons = ["2023", "2024", "2025", "2026 (through week 9)"]
+    seasons = ["2023", "2024", "2025", "2026 (wk 1–9)"]
     df = pd.DataFrame({"season": seasons, "rate": [0.52, 0.53, 0.49, 0.51], "games": [271, 281, 284, 130]})
 
     dots = charts.dot_range(df, "season", "rate", "games")
@@ -141,3 +141,34 @@ def test_rate_text_color_runs_red_through_gray_to_green():
     assert charts.rate_text_color(0.0) == charts.NEGATIVE
     assert charts.rate_text_color(0.5) == charts.DOT
     assert charts.rate_text_color(1.0) == charts.ACCENT
+
+
+# --- Beat the Line fixes: room for labels, one tooltip style, worst first ---
+
+def test_every_chart_leaves_room_for_labels_and_shares_one_tooltip():
+    """No chart pins its left margin to 0 (long labels were cut off): the
+    axes grow to fit their labels, and every tooltip is the same white box."""
+    fig = charts.ranked_bar(REGIONS, "region", "sales")
+    assert fig.layout.margin.l >= 8
+    assert fig.layout.yaxis.automargin and fig.layout.xaxis.automargin
+    assert fig.layout.hoverlabel.bgcolor == "white"
+    assert fig.layout.hoverlabel.font.color == charts.TEXT
+
+
+def test_ranked_bar_worst_first():
+    """worst_first takes the smallest items and puts the smallest on top."""
+    fig = charts.ranked_bar(REGIONS, "region", "sales", top=2, worst_first=True)
+    assert set(fig.data[0].y) == {"North", "West"}
+    assert fig.layout.yaxis.categoryorder == "total descending"
+
+
+def test_gradient_table_mutes_thin_cells():
+    """A cell marked thin keeps its text but gets gray type and no tint."""
+    text = pd.DataFrame({"Team": ["A", "B"], "2023": ["70.0% (20 games)", "11.1% (9 games)"]})
+    rates = pd.DataFrame({"2023": [0.7, 0.111]})
+    thin = pd.DataFrame({"2023": [False, True]})
+    styles = charts.gradient_table(text, rates, thin)._compute().ctx
+    first = dict(styles[(0, 1)])
+    second = dict(styles[(1, 1)])
+    assert first["background-color"] == charts.rate_color(0.7)
+    assert "background-color" not in second and second["color"] == charts.NEUTRAL

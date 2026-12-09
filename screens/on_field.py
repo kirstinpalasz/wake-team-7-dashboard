@@ -16,7 +16,7 @@ from dashboard import charts, db, filters, metrics
 # A correlation of 0.2 is the usual line below which a link counts as weak at
 # most (screen 3 uses the same one).
 WEAK = 0.2
-PERIOD = "2023 to 2026 (through week 9)"
+THIN = 10  # a team-season with fewer games is shown pale: too few to read much into
 EFFICIENCY = "net_epa_per_play"
 
 # How each measure reads on this page. Efficiency keeps the accent green on
@@ -68,8 +68,20 @@ STYLE = f"""<style>
 
 # Cached for ten minutes: every viewer shares one answer.
 @st.cache_data(ttl=600)
-def load_by_season(game_types: tuple[str, ...]) -> pd.DataFrame:
-    return metrics.team_on_field_by_season(db.get_engine(), game_types)
+def load_by_season(game_types: tuple[str, ...], weeks: tuple[int, int]) -> pd.DataFrame:
+    return metrics.team_on_field_by_season(db.get_engine(), game_types, weeks)
+
+
+def next_season(by_season: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
+    """Each chosen team-season's measures beside the same team's cover rate
+    (and games) in the season after: the predictive test. Rows without a
+    next season drop out."""
+    later = by_season[["team", "season", "label", "games", "cover_rate"]].assign(
+        season=lambda d: d["season"] - 1)
+    out = chosen.drop(columns=["label", "games", "cover_rate"]).merge(
+        later, on=["team", "season"])
+    out["label"] = [f"{metrics.season_label(s)} → {l}" for s, l in zip(out["season"], out["label"])]
+    return out
 
 
 def corr(value: float) -> str:
@@ -101,44 +113,88 @@ def consistency(pairs: pd.Series) -> str:
 
 
 @st.fragment  # a new choice redraws this section only
-def compare_measures(by_season: pd.DataFrame, links: pd.DataFrame, games: str) -> None:
-    """One scatter: the chosen measure against cover rate, team by season."""
+def pick_team(point: dict) -> None:
+    """A click on a dot highlights that team."""
+    team = charts.clicked_name(point)
+    if team:
+        st.session_state["team"] = team
+
+
+def compare_measures(by_season: pd.DataFrame, chosen: pd.DataFrame, links: pd.DataFrame,
+                     span: str, games: str) -> None:
+    """One scatter: the chosen measure against cover rate, team by season,
+    in the same season or the next."""
     top = st.container()  # the headline depends on the choice made below it
-    pick, team_box, line_box = st.columns([3, 1.5, 1.2], vertical_alignment="bottom")
+    pick, when_box = st.columns([3, 2], vertical_alignment="bottom")
+    team_box, line_box = st.columns([1.5, 1.2], vertical_alignment="bottom")
     by_name = {m["name"]: column for column, m in MEASURES.items()}
     column = by_name[pick.radio("Compare cover rate with", list(by_name), horizontal=True, key="measure")]
-    team = team_box.selectbox("Highlight a team", ["No team", *sorted(by_season["team"].unique())], key="team")
+    when = when_box.radio("Cover rate in the", ["Same season", "Next season"], horizontal=True,
+                          key="when", help="Next season: this season's measure against the "
+                          "team's cover rate the season after, the test of whether it predicts.")
+    team = team_box.selectbox("Highlight a team (or click a dot)",
+                              ["No team", *sorted(by_season["team"].unique())], key="team")
     show_trend = line_box.toggle("Show trend line", value=True, key="trend")
 
-    measure, link = MEASURES[column], links.loc[column]
+    measure = MEASURES[column]
+    rows = chosen if when == "Same season" else next_season(by_season, chosen)
+    rows = rows.dropna(subset=[column, "cover_rate"])
+    r = rows["cover_rate"].corr(rows[column]) if len(rows) > 2 else float("nan")
     with top:
-        charts.headline(
-            f"{measure['says'][direction(link['correlation'])]} ({corr(link['correlation'])})",
-            f"{measure['means']} One dot per team per season, {PERIOD}, {games}.",
-        )
-    rows = by_season.dropna(subset=[column, "cover_rate"])
-    rows = rows.assign(who=rows["team"] + ", " + rows["label"])
+        if when == "Same season":
+            charts.headline(
+                f"{measure['says'][direction(r)]} ({corr(r)})",
+                f"{measure['means']} One dot per team per season, {span}, {games}. "
+                f"Pale, hollow dots: team-seasons with fewer than {THIN} games. "
+                "Click a dot to highlight its team.",
+            )
+        else:
+            charts.headline(
+                f"{measure['name']} this season vs cover rate next season: {corr(r)}",
+                f"{measure['means']} One dot per team per season, its measure against the "
+                f"team's cover rate the season after, {span}, {games}. Pale, hollow dots: "
+                f"fewer than {THIN} games the next season. Click a dot to highlight its team.",
+            )
+    rank = rows.groupby("season")[column].rank(ascending=False, method="min").astype(int)
+    per_season = rows.groupby("season")["team"].transform("count")
+    rows = rows.assign(
+        who=rows["team"] + ", " + rows["label"],
+        more=[f"{g:,} games · rank {k} of {n} that season on this measure"
+              for g, k, n in zip(rows["games"], rank, per_season)],
+    )
     charts.show(charts.scatter(
-        rows, column, "cover_rate", x_title=measure["axis"], y_title="Cover rate",
+        rows, column, "cover_rate", x_title=measure["axis"],
+        y_title="Cover rate" if when == "Same season" else "Cover rate next season",
         x_kind=measure["kind"], name="who", color=measure["color"],
-        highlight=rows["team"] == team, trend=show_trend,
+        highlight=rows["team"] == team, trend=show_trend and len(rows) > 2,
         level=0.5, level_name="50% cover rate", height=460,
-    ))
+        extra="more", click="team", faded=rows["games"] < THIN,
+    ), key="scatter_pick", on_click=pick_team)
     number, words = st.columns([1, 3], vertical_alignment="center")
-    number.metric("Correlation with cover rate", corr(link["correlation"]))
+    number.metric("Correlation with cover rate" + (" next season" if when != "Same season" else ""),
+                  corr(r))
+    if when == "Same season":
+        what = ("This is a **same-season** link: both numbers come from the same games, so it "
+                "describes what happened, not what happens next.")
+    else:
+        what = ("This is the **predictive** test: the measure in one season against covering "
+                "in the next. Near 0 means it would not have told a bettor who covers next.")
     words.markdown(
-        f"Across {link['team_seasons']:,} team-seasons, where 0 is no link and 1 is a perfect "
-        "one. This is a **same-season** link: both numbers come from the same games, so it "
-        "describes what happened, not what happens next."
+        f"Across {len(rows):,} team-seasons, where 0 is no link and 1 is a perfect one. {what}"
         + ("" if team == "No team" else f" It covers all teams, not only {team}.")
     )
 
 
-game_types = filters.game_type()  # first in the sidebar; every loader takes it
-by_season = load_by_season(game_types)
+game_types, seasons, weeks, span = filters.all_three()  # the sidebar, as on every screen
+filters.not_applied("The season-to-season carry-over always uses every season.")
+by_season = load_by_season(game_types, weeks)  # every season: carry-over needs them all
+chosen = by_season[by_season["season"].isin(seasons)]
 games = filters.games_words(game_types)
 engine = db.get_engine()
-links = metrics.cover_rate_links(engine, by_season=by_season).set_index("measure")
+if len(chosen) < 3:
+    charts.nothing_to_show()
+    st.stop()
+links = metrics.cover_rate_links(engine, by_season=chosen).set_index("measure")
 carried = metrics.on_field_carry_over(engine, by_season=by_season)
 pairs = {column: carried.loc[carried["measure"] == column, "correlation"] for column in MEASURES}
 
@@ -184,7 +240,7 @@ for i, (box, (column, measure)) in enumerate(zip(st.columns(3), MEASURES.items()
 
 # 3. Interactive scatter.
 st.space("small")
-compare_measures(by_season, links, games)
+compare_measures(by_season, chosen, links, span, games)
 
 # 4. Season-to-season consistency.
 st.space("small")
@@ -195,7 +251,8 @@ charts.headline(
     f"{len(pairs[EFFICIENCY])} season pairs: {efficiency_carry}",
     "Carry-over: how closely the 32 teams' figures in one season line up with the next, "
     f"{games}. We call a measure consistent when it reaches {WEAK:.2f} in all three pairs. "
-    "The last pair is a small sample: 2026 (through week 9) has eight or nine games per team.",
+    "The last pair is a small sample: 2026 (wk 1–9) has eight or nine games per team. "
+    "Click a measure in the legend to hide or show its line.",
 )
 charts.show(charts.compare_lines(
     carried.assign(step=[
@@ -214,7 +271,10 @@ with st.expander("See the exact values"):
         table[heading] = [corr(c) for c in rows["correlation"]]
     st.dataframe(table, hide_index=True, width="stretch", height="content")
 
-# 5. Business implication.
+# 5. Business implication. The predictive test: efficiency this season
+# against cover rate next season, over the filters chosen.
+ahead = next_season(by_season, chosen).dropna(subset=[EFFICIENCY, "cover_rate"])
+ahead_r = ahead["cover_rate"].corr(ahead[EFFICIENCY]) if len(ahead) > 2 else float("nan")
 st.space("small")
 with st.container(key="implication"):
     st.markdown(":material/sports: **WHAT IT MEANS FOR THE LAUNCH**")
@@ -223,7 +283,8 @@ with st.container(key="implication"):
         found = (
             "Of the three measures, per-play efficiency has the strongest link with covering "
             f"({corr(links.loc[EFFICIENCY, 'correlation'])}) and is the most consistent across "
-            "seasons. That makes it a promising area for future research."
+            "seasons. That makes it the measure most worth understanding, but on its own it "
+            "does not tell a bettor who will cover next."
         )
     else:
         st.header("No on-field measure gives us an edge to sell.", anchor=False)
@@ -234,8 +295,20 @@ with st.container(key="implication"):
         )
     left, right = st.columns(2, gap="large")
     left.markdown(f"**What we found:** {found}")
-    right.markdown(
-        "**What it does not show:** these are same-season links. We have not tested whether "
-        "efficiency going into a game predicts who covers, so this is not a reliable betting "
-        "advantage and does not justify launching the paid report today."
-    )
+    if len(ahead) > 2:
+        verdict = ("close to zero: knowing a team's efficiency would not have told a bettor "
+                   "who covers next season" if abs(ahead_r) < WEAK else
+                   "a modest link, too weak and too new to sell")
+        right.markdown(
+            "**What the next-season test shows:** the links above are same-season, so they "
+            "describe what happened. Set against the team's cover rate the season after, "
+            f"efficiency's link is {corr(ahead_r)} across {len(ahead):,} team-seasons, "
+            f"{verdict}. This is not a reliable betting advantage and does not justify "
+            "launching the paid report today."
+        )
+    else:
+        right.markdown(
+            "**What the next-season test shows:** choose at least two back-to-back seasons "
+            "to test whether efficiency predicts next season's covering. The links above are "
+            "same-season, so they are not a reliable betting advantage."
+        )
