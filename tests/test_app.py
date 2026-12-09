@@ -952,11 +952,16 @@ def test_role_charts_underdog_red_and_cover_rates_on_gradient(screen3):
         dog = [t for t in spec["data"] if t.get("name") == "As underdog"][0]
         assert dog["marker"]["color"] == charts.NEGATIVE
         if measure == "spread":
-            notes = {a["text"]: a["font"]["color"] for a in spec["layout"]["annotations"]
-                     if a["text"].endswith("%")}
-            assert notes["60.7%"] == charts.rate_text_color(0.607)
-            assert notes["35.1%"] == charts.rate_text_color(0.351)
-            assert notes["60.7%"] != notes["35.1%"]
+            # Each overall rate sits in a shaded box, dark text: white at 50%,
+            # full red or green for the rate furthest from 50% (TEN, 35.1%),
+            # the rest in proportion, so DET (60.7%) reads clearly green.
+            notes = {a["text"]: a for a in spec["layout"]["annotations"] if a["text"].endswith("%")}
+            assert notes["35.1%"]["bgcolor"] == charts.GRADIENT_LOW
+            det = notes["60.7%"]["bgcolor"]
+            red, green = int(det[1:3], 16), int(det[3:5], 16)
+            assert green - red > 50, det
+            assert notes["50.0%"]["bgcolor"] == charts.GRADIENT_MID
+            assert notes["60.7%"]["font"]["color"] == charts.TEXT
 
 
 # --- Every screen opens the same way (design.md, Page) ----------------------
