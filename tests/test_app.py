@@ -69,8 +69,10 @@ def screen2(engine):
 
 
 def chart_spec(at: AppTest) -> dict:
-    charts = at.get("plotly_chart")
-    assert len(charts) == 1, "screen 2 draws one chart"
+    """Screen 2's situations chart. (Since the funnel was added, the page
+    draws a second chart; this picks the situations one by its key.)"""
+    charts = [c for c in at.get("plotly_chart") if c.key == "situation_dots"]
+    assert len(charts) == 1, "screen 2 draws one situations chart"
     return json.loads(charts[0].proto.spec)
 
 
@@ -1102,3 +1104,84 @@ def test_role_chart_totals_in_same_size_shaded_boxes(screen3):
             assert int(pit[3:5], 16) - int(pit[1:3], 16) > 30, pit  # green leads red
             assert notes["+$19.62"]["font"]["color"] == charts.TEXT
     assert len(widths) == 1 and None not in widths, widths
+
+
+# --- Review fixes (Market Efficiency, Opportunities, In-Game) ---------------
+
+def screen1_figs(at: AppTest) -> list[dict]:
+    return [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
+
+
+def test_screen1_chance_chart_row_labels_fit(screen1):
+    """The chance chart's row labels stay short enough to show whole: the
+    season on one line, its game count on the next ("2026 (wk 1–9)<br>130 games")."""
+    fig = [f for f in screen1_figs(screen1) if f["layout"].get("showlegend")][0]
+    rows = [y for t in fig["data"] for y in (t.get("y") or []) if isinstance(y, str)]
+    assert rows and all(len(y.split("<br>")[0]) <= 14 for y in rows), rows
+    assert any(y.startswith("2026 (wk 1–9)<br>") and y.endswith(" games") for y in rows), rows
+
+
+def test_screen1_latest_miss_compares_like_for_like(screen1, engine):
+    """The 2026 average-miss tile compares weeks 1 to 9 with weeks 1 to 9 of
+    2025, not with all of 2025: the change equals independent SQL."""
+    from tests.conftest import scalar
+    tiles = [m for m in screen1.metric if "avg miss" in m.label.lower()]
+    assert len(tiles) == 1 and "wk 1–9" in tiles[0].label, [m.label for m in screen1.metric]
+    sql = ("SELECT avg(abs(result - spread_line)) FROM game WHERE result IS NOT NULL "
+           "AND spread_line IS NOT NULL AND season = :s AND week BETWEEN 1 AND 9")
+    change = float(scalar(engine, sql, {"s": 2026})) - float(scalar(engine, sql, {"s": 2025}))
+    shown = str(tiles[0].delta).replace("−", "-")
+    assert shown.startswith(f"{change:+.2f}".replace("+0.00", "0.00")), (shown, change)
+    assert "2025 wk 1–9" in shown, shown
+
+
+def test_screen2_headline_matches_the_three_on_the_chart(screen2):
+    """The headline names the two tied situations and the third the chart shows."""
+    headline = " ".join(s.value for s in screen2.subheader)
+    dots = [t for t in chart_spec(screen2)["data"] if t["type"] == "scatter"][0]
+    assert len(dots["y"]) == 3
+    third = [y for y, c in zip(dots["y"], dots["marker"]["color"]) if c != charts.ACCENT]
+    assert len(third) == 1
+    word = third[0].split(",")[0].split(" (")[0].lower()
+    assert word.split()[-1] in headline.lower(), (third, headline)
+
+
+def test_screen2_changes_read_in_points(screen2):
+    """Changes against 50% read as points ("−0.3 pts"), not percent."""
+    for label in ("Home team cover rate", "Furthest situation from 50%"):
+        tile = [m for m in screen2.metric if m.label == label][0]
+        assert str(tile.delta).endswith("pts vs 50%"), (label, tile.delta)
+
+
+def test_screen2_season_table_shades_by_distance(screen2):
+    """Season cells shade on a red-white-green scale: the cell furthest
+    below 50% is full red, and one near 50% is much lighter than it."""
+    import re
+    table = [d for d in screen2.dataframe if "2023" in d.value.columns][0]
+    css = table.proto.arrow_data.styler.styles
+    color = {}
+    for cells, hexcode in re.findall(r"([^{}]+)\{ background-color: (#[0-9A-Fa-f]{6})", css):
+        for r, c in re.findall(r"row(\d+)_col(\d+)", cells):
+            color[(int(r), int(c))] = hexcode.upper()
+    rates = {(r, c): float(table.value.iloc[r, c].rstrip("%"))
+             for r in range(len(table.value)) for c in range(1, table.value.shape[1])}
+    low = min(rates, key=rates.get)
+    assert color[low] == charts.GRADIENT_LOW.upper(), (rates[low], color.get(low))
+    near = min(rates, key=lambda k: abs(rates[k] - 50) if rates[k] != 50 else 99)
+    light = lambda h: sum(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    assert light(color[near]) > light(color[low]) + 60, (rates[near], color[near])
+
+
+def test_screen4_headline_states_the_finding(screen4):
+    """The In-Game title states the finding, with the next-season figure."""
+    title = screen4.title[0].value
+    assert not title.endswith("?"), title
+    assert "-0.13" in title.replace("−", "-") and "next season" in title, title
+
+
+def test_screen4_no_strongest_star_and_close_game_defined(screen4):
+    """0.52 against 0.49 is within noise, so no measure is starred; the page
+    says what a close game is."""
+    words = screen4_words(screen4)
+    assert "Strongest link and most consistent" not in words
+    assert "eight points or fewer" in words

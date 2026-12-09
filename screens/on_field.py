@@ -73,15 +73,8 @@ def load_by_season(game_types: tuple[str, ...], weeks: tuple[int, int]) -> pd.Da
 
 
 def next_season(by_season: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
-    """Each chosen team-season's measures beside the same team's cover rate
-    (and games) in the season after: the predictive test. Rows without a
-    next season drop out."""
-    later = by_season[["team", "season", "label", "games", "cover_rate"]].assign(
-        season=lambda d: d["season"] - 1)
-    out = chosen.drop(columns=["label", "games", "cover_rate"]).merge(
-        later, on=["team", "season"])
-    out["label"] = [f"{metrics.season_label(s)} → {l}" for s, l in zip(out["season"], out["label"])]
-    return out
+    """Each chosen team-season beside the same team's next season (metrics.next_season_pairs)."""
+    return metrics.next_season_pairs(by_season, chosen)
 
 
 def corr(value: float) -> str:
@@ -207,9 +200,22 @@ all_linked = all(direction(c) == 1 for c in links["correlation"])
 
 st.html(STYLE)
 
+# The predictive test: efficiency this season against cover rate next season,
+# over the filters chosen. It sets the headline and the implication below.
+ahead = next_season(by_season, chosen).dropna(subset=[EFFICIENCY, "cover_rate"])
+ahead_r = ahead["cover_rate"].corr(ahead[EFFICIENCY]) if len(ahead) > 2 else float("nan")
+
 # 1. Main takeaway.
 charts.eyebrow("QUESTION 4 · What explains it on the field?")
-st.title("What separates teams that beat the line?", anchor=False)
+if len(ahead) > 2:
+    st.title(
+        f"Efficiency goes with this season's covers ({corr(links.loc[EFFICIENCY, 'correlation'])}), "
+        + (f"but didn't predict next season's ({corr(ahead_r)})." if abs(ahead_r) < WEAK
+           else f"and only weakly predicted next season's ({corr(ahead_r)})."),
+        anchor=False,
+    )
+else:
+    st.title("What separates teams that beat the line?", anchor=False)
 if only_efficiency and all_linked:
     charts.takeaway_card(
         "<b>So what:</b> Efficient play, turnovers and close wins all go with "
@@ -235,8 +241,11 @@ for i, (box, (column, measure)) in enumerate(zip(st.columns(3), MEASURES.items()
         st.caption(f"Correlation with cover rate, {link['team_seasons']:,} team-seasons")
         strength_bar(link["correlation"], measure["color"])
         st.markdown(consistency(pairs[column]))
-        if column == EFFICIENCY and leads:
-            st.markdown(":material/star: **Strongest link and most consistent of the three**")
+
+st.caption(
+    "A close game is one decided by eight points or fewer (one score). Close-game win "
+    "rate: the share of those a team won, a tie counting half."
+)
 
 # 3. Interactive scatter.
 st.space("small")
@@ -271,10 +280,7 @@ with st.expander("See the exact values"):
         table[heading] = [corr(c) for c in rows["correlation"]]
     st.dataframe(table, hide_index=True, width="stretch", height="content")
 
-# 5. Business implication. The predictive test: efficiency this season
-# against cover rate next season, over the filters chosen.
-ahead = next_season(by_season, chosen).dropna(subset=[EFFICIENCY, "cover_rate"])
-ahead_r = ahead["cover_rate"].corr(ahead[EFFICIENCY]) if len(ahead) > 2 else float("nan")
+# 5. Business implication (the next-season test is computed at the top).
 st.space("small")
 with st.container(key="implication"):
     st.markdown(":material/sports: **WHAT IT MEANS FOR THE LAUNCH**")

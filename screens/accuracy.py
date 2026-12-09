@@ -65,7 +65,7 @@ def row_of(df: pd.DataFrame, year: int) -> pd.Series:
 
 def with_games(df: pd.DataFrame) -> pd.DataFrame:
     """Each season's label with its game count, as "2023 (271 games)"."""
-    return df.assign(row=[f"{season(y)} ({g:,} games)" for y, g in zip(df["season"], df["games"])])
+    return df.assign(row=[f"{season(y)}<br>{g:,} games" for y, g in zip(df["season"], df["games"])])
 
 
 def weeks_1_9_sentence(early: pd.DataFrame) -> str:
@@ -102,8 +102,13 @@ early_latest = row_of(early, LATEST)
 early_before = early[early["season"] < LATEST]
 early_before_rate = early_before["covers"].sum() / early_before["games"].sum()  # weighted by games
 overall_miss = (miss["average_miss"] * miss["games"]).sum() / miss["games"].sum()
-latest_miss = row_of(miss, LATEST) if LATEST in set(miss["season"]) else None
-before_miss = row_of(miss, BEFORE) if BEFORE in set(miss["season"]) else None
+# Like for like: the latest season's miss against the same weeks (1 to 9) of
+# the season before, within the weeks chosen.
+early_weeks = (weeks[0], min(weeks[1], 9))
+early_miss = (load_miss(engine, game_types, (BEFORE, LATEST), early_weeks)
+              if early_weeks[0] <= early_weeks[1] else miss.iloc[0:0])
+latest_miss = row_of(early_miss, LATEST) if LATEST in set(early_miss["season"]) & set(seasons) else None
+before_miss = row_of(early_miss, BEFORE) if BEFORE in set(early_miss["season"]) else None
 
 charts.eyebrow("QUESTION 1 · How well does the betting market predict games?")
 if rates_out == 0:
@@ -131,8 +136,9 @@ if latest_miss is not None and before_miss is not None:
     miss_tiles.append({
         "label": f"Avg miss, {season(LATEST)} (pts)", "value": latest_miss["average_miss"],
         "kind": "points", "delta": latest_miss["average_miss"] - before_miss["average_miss"],
-        "versus": f"vs {BEFORE}", "pts": True, "neutral": True,
-        "help": f"Average miss in {season(LATEST)} against {BEFORE}, over the weeks chosen.",
+        "versus": f"vs {BEFORE} wk 1–9", "pts": True, "neutral": True,
+        "help": f"Average miss in {season(LATEST)} against weeks 1 to 9 of {BEFORE}, the "
+                "same stretch of the season.",
     })
 charts.kpi_cards([
     ("Favorites cover", [
