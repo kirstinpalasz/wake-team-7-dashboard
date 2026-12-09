@@ -92,3 +92,10 @@ def test_home_says_how_2026_was_handled_and_that_the_ruling_holds_without_it(hom
         outside += not (0.5 - half <= covers / games <= 0.5 + half)
     assert f"With 2026 left out: {outside} of 3 seasons" in text, text
     assert "The ruling does not depend on how 2026 is weighted." in text
+
+
+def test_home_in_game_card_gives_the_next_season_test(home):
+    """Card 4 says efficiency did not predict next season's covers (-0.13)."""
+    text = " ".join(m.value for m in home.markdown).replace("−", "-")
+    assert "-0.13" in text and "next season" in text
+    assert "carries over more consistently" not in text

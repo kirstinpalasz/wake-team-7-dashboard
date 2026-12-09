@@ -55,6 +55,18 @@ def game_types_for(choice: str) -> tuple[str, ...]:
     return GAME_TYPE_CHOICES[choice]
 
 
+def next_season_pairs(by_season: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
+    """Each chosen team-season's measures beside the same team's cover rate
+    (and games) in the season after: the predictive test. Rows without a
+    next season drop out."""
+    later = by_season[["team", "season", "label", "games", "cover_rate"]].assign(
+        season=lambda d: d["season"] - 1)
+    out = chosen.drop(columns=["label", "games", "cover_rate"]).merge(
+        later, on=["team", "season"])
+    out["label"] = [f"{season_label(s)} → {l}" for s, l in zip(out["season"], out["label"])]
+    return out
+
+
 def season_label(season: int) -> str:
     """How a season reads on screen; 2026 is a half-season and says so."""
     return "2026 (wk 1–9)" if season == 2026 else str(season)
@@ -499,6 +511,146 @@ def situation_cover_rate(
     cols = ["situation", "season", "season_label", "covers", "games",
             "cover_rate", "luck_low", "luck_high"]
     return df[cols].reset_index(drop=True)
+
+
+# Build-your-own angles. Every game has two sides, home and away; each side
+# carries traits a bettor might back. An angle is a choice of traits.
+ANGLE_TRAITS = {
+    "venue": ("home", "away"),             # neutral-site sides are neither
+    "favored": ("favorite", "underdog"),
+    "division": ("division", "non-division"),
+    "roof": ("indoors", "outdoors"),
+    "rest": ("more", "less", "same"),
+}
+SIDE_TRAITS = ("favored", "venue", "rest")  # flip when you look from the other side
+GAME_TRAITS = ("division", "roof")          # the same for both sides
+
+
+def angle_counts(
+    engine: sqlalchemy.Engine,
+    game_types: tuple[str, ...] = ALL_GAME_TYPES,
+    seasons: tuple[int, ...] = ALL_SEASONS,
+    weeks: tuple[int, int] = ALL_WEEKS,
+) -> pd.DataFrame:
+    """Covers and games for every side of every game, grouped by season and
+    the side's traits (ANGLE_TRAITS) and the spread size (line, in points).
+    Pushes are left out. Every angle is a sum over these rows (angle_rate),
+    so one small query serves the funnel and the explorer."""
+    side = """
+        SELECT season,
+               CASE WHEN location = 'Home' THEN '{venue}' ELSE 'neutral' END AS venue,
+               CASE WHEN {fav} THEN 'favorite' ELSE 'underdog' END AS favored,
+               CASE WHEN div_game = 1 THEN 'division' ELSE 'non-division' END AS division,
+               CASE WHEN roof IN ('dome', 'closed') THEN 'indoors' ELSE 'outdoors' END AS roof,
+               CASE WHEN {mine} > {theirs} THEN 'more' WHEN {mine} < {theirs} THEN 'less'
+                    ELSE 'same' END AS rest,
+               abs(spread_line) AS line,
+               {margin} AS margin
+        FROM game
+        WHERE result IS NOT NULL AND spread_line IS NOT NULL
+          AND game_type = ANY(:game_types)
+          AND season = ANY(:seasons) AND week BETWEEN :week_lo AND :week_hi"""
+    home = side.format(venue="home", fav="spread_line > 0", mine="home_rest",
+                       theirs="away_rest", margin="result - spread_line")
+    away = side.format(venue="away", fav="spread_line < 0", mine="away_rest",
+                       theirs="home_rest", margin="spread_line - result")
+    df = read_sql(
+        engine,
+        f"""
+        WITH sides AS ({home}
+        UNION ALL{away}
+        )
+        SELECT season, venue, favored, division, roof, rest, line,
+               count(*) FILTER (WHERE margin > 0) AS covers,
+               count(*) AS games
+        FROM sides
+        WHERE margin <> 0
+        GROUP BY season, venue, favored, division, roof, rest, line
+        ORDER BY season, venue, favored, division, roof, rest, line
+        """,
+        _filters(game_types, seasons, weeks),
+    )
+    df["line"] = df["line"].astype(float)
+    return df
+
+
+def _with_luck(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df["cover_rate"] = df["covers"] / df["games"]
+    half = 1.96 * (0.25 / df["games"]) ** 0.5
+    df["luck_low"], df["luck_high"] = 0.5 - half, 0.5 + half
+    return df
+
+
+def angle_rate(counts: pd.DataFrame, line: tuple[float, float] | None = None,
+               **traits: str | None) -> pd.DataFrame:
+    """One angle's record: a row per season, then "All seasons" last.
+    `traits` picks values from ANGLE_TRAITS (None or left out: any); `line`
+    keeps spreads from line[0] to line[1] points. Columns: season,
+    season_label, covers, games, cover_rate, luck_low, luck_high."""
+    keep = pd.Series(True, index=counts.index)
+    for trait, value in traits.items():
+        if value is not None:
+            keep &= counts[trait] == value
+    if line is not None:
+        keep &= counts["line"].between(*line)
+    by = counts[keep].groupby("season", as_index=False)[["covers", "games"]].sum()
+    by["season_label"] = [season_label(int(y)) for y in by["season"]]
+    total = pd.DataFrame([{"season": pd.NA, "season_label": "All seasons",
+                           "covers": by["covers"].sum(), "games": by["games"].sum()}])
+    out = pd.concat([by, total], ignore_index=True) if len(by) else total
+    out["season"] = out["season"].astype("Int64")
+    return _with_luck(out[out["games"] > 0]).reset_index(drop=True)
+
+
+def angle_name(traits: dict) -> str:
+    """How an angle reads: "Home underdogs in division games indoors on shorter rest"."""
+    who = {"favorite": "favorites", "underdog": "underdogs"}.get(traits.get("favored"), "teams")
+    if traits.get("venue"):
+        who = f"{traits['venue']} {who}"
+    words = [who[0].upper() + who[1:]]
+    if traits.get("division"):
+        words.append(f"in {traits['division']} games")
+    if traits.get("roof"):
+        words.append(traits["roof"])
+    rest = {"more": "on more rest", "less": "on shorter rest", "same": "on equal rest"}
+    if traits.get("rest"):
+        words.append(rest[traits["rest"]])
+    return " ".join(words)
+
+
+def funnel_angles(counts: pd.DataFrame, depth: int = 3, min_games: int = 10) -> pd.DataFrame:
+    """Every angle of one to `depth` traits with at least `min_games` games,
+    all seasons: angle, traits (a dict), depth, covers, games, cover_rate,
+    luck_low, luck_high, outside (beyond the luck range).
+
+    An angle needs a side trait (favorite or underdog, home or away, rest):
+    game traits alone take both sides, which always split 50-50. An angle
+    and its mirror (home favorites; away underdogs) are the same games seen
+    from opposite sides, so only one is kept: the underdog's view, else the
+    home team's, else the team on shorter rest's. Equal rest is left out
+    (it mirrors itself)."""
+    from itertools import combinations, product
+    mirror_first = {"favored": "underdog", "venue": "home", "rest": "less"}
+    choices = {t: [v for v in vals if v != "same"] for t, vals in ANGLE_TRAITS.items()}
+    rows = []
+    for n in range(1, depth + 1):
+        for traits in combinations(ANGLE_TRAITS, n):
+            sides = [t for t in SIDE_TRAITS if t in traits]
+            if not sides:
+                continue
+            for values in product(*(choices[t] for t in traits)):
+                pick = dict(zip(traits, values))
+                if pick[sides[0]] != mirror_first[sides[0]]:
+                    continue  # its mirror is kept instead
+                total = angle_rate(counts, **pick).iloc[-1]
+                if total["games"] < min_games:
+                    continue
+                rows.append({"angle": angle_name(pick), "traits": pick, "depth": n,
+                             "covers": int(total["covers"]), "games": int(total["games"])})
+    df = _with_luck(pd.DataFrame(rows))
+    df["outside"] = (df["cover_rate"] < df["luck_low"]) | (df["cover_rate"] > df["luck_high"])
+    return df.reset_index(drop=True)
 
 
 def furthest_from_even(df: pd.DataFrame, tie: float = 0.001) -> pd.DataFrame:

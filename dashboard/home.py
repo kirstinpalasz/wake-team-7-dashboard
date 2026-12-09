@@ -117,6 +117,13 @@ def load() -> dict:
         "seasons_outside_x": outside(seasons_x), "seasons_x": len(seasons_x),
         "situations_outside_x": outside(situations_x), "situations_x": len(situations_x),
         "efficiency": float(links[EFFICIENCY]),
+        # The predictive test, as In-Game Insights runs it at the defaults:
+        # efficiency this season against cover rate the season after.
+        "efficiency_next": float(
+            metrics.next_season_pairs(on_field, on_field)
+            .dropna(subset=[EFFICIENCY, "cover_rate"])
+            .pipe(lambda d: d["cover_rate"].corr(d[EFFICIENCY]))
+        ),
         # Strongest link with covering, and the steadiest from season to season?
         "efficiency_leads": bool(
             links.abs().idxmax() == EFFICIENCY and steadiness.idxmax() == EFFICIENCY
@@ -231,10 +238,9 @@ def evidence(v: dict, lasting: int) -> list[dict]:
             "label": "Correlation: per-play efficiency and cover rate",
             "value": charts.fmt(v["efficiency"], "correlation"),
             "takeaway": (
-                "Per-play efficiency has the strongest link with covering of the measures we "
-                "examined and carries over more consistently, but this does not establish a "
-                "reliable betting advantage." if v["efficiency_leads"]
-                else "A link with covering does not establish a reliable betting advantage."
+                "Per-play efficiency goes with covering in the same season, but it did not "
+                f"predict next season's covers ({charts.fmt(v['efficiency_next'], 'correlation')}), "
+                "so it is not a reliable betting advantage."
             ),
             "note": "0 = no link, 1 = perfect link",
             "button": "Explore In-Game Insights",

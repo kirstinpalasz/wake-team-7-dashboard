@@ -172,3 +172,30 @@ def test_gradient_table_mutes_thin_cells():
     second = dict(styles[(1, 1)])
     assert first["background-color"] == charts.rate_color(0.7)
     assert "background-color" not in second and second["color"] == charts.NEUTRAL
+
+
+def test_spread_color_stretches_to_the_range():
+    """A value's shade on a range of its own: white at the reference, full
+    red or green at `reach` from it, the rest in proportion."""
+    assert charts.spread_color(0.462, 0.5, 0.038) == charts.GRADIENT_LOW
+    assert charts.spread_color(0.538, 0.5, 0.038) == charts.GRADIENT_HIGH
+    assert charts.spread_color(0.5, 0.5, 0.038) == charts.GRADIENT_MID
+    near, far = charts.spread_color(0.498, 0.5, 0.038), charts.spread_color(0.462, 0.5, 0.038)
+    assert sum(int(near[i:i + 2], 16) for i in (1, 3, 5)) > sum(int(far[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def test_histogram_reference_labels_sit_at_different_heights():
+    """With the average close to 0, the two line labels must not overlap:
+    the average's label sits a line below the 0 label."""
+    bins = pd.DataFrame({"bin_start": [-2, 0], "games": [10, 12]})
+    fig = charts.histogram(bins, "bin_start", "games", 2, "x", mean=0.7)
+    notes = {a.text: a for a in fig.layout.annotations}
+    zero, avg = notes["0: line exactly right"], notes["average +0.7"]
+    assert (zero.yshift or 0) != (avg.yshift or 0)
+
+
+def test_chance_dots_legend_entries_spaced():
+    """The legend gives each entry room, so the two names don't run together."""
+    df = pd.DataFrame({"row": ["2023"], "rate": [0.5], "n": [271]})
+    fig = charts.chance_dots(df, "row", "rate", "n", name="Favorite cover rate")
+    assert fig.layout.legend.entrywidth and fig.layout.legend.entrywidth >= 200

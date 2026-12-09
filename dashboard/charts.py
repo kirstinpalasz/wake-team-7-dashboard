@@ -92,6 +92,15 @@ def rate_text_color(rate: float) -> str:
     return _blend(DOT, ACCENT, (rate - 0.5) / 0.5)
 
 
+def spread_color(value: float, reference: float, reach: float) -> str:
+    """A value's shade on a range of its own: GRADIENT_MID at `reference`,
+    full GRADIENT_LOW or GRADIENT_HIGH at `reach` from it (or beyond), the
+    rest in proportion. Use it where every value sits close to the
+    reference, so the fixed 0%-to-100% scale would leave them all near white."""
+    step = (value - reference) / (reach or 1.0)
+    return rate_color(0.5 + max(-1.0, min(1.0, step)) * 0.5)
+
+
 def gradient_table(text: pd.DataFrame, rates: pd.DataFrame, thin: pd.DataFrame | None = None):
     """A table to pass to st.dataframe: `text` as shown, each cell whose
     column is in `rates` tinted by its rate on the red-to-green scale (the
@@ -168,7 +177,8 @@ def kpi_row(tiles: list[dict], prefix: str = "") -> None:
                     delta += " pts"
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
-        value = fmt(tile["value"], tile["kind"])
+        # "text": the value is already written out, such as a range.
+        value = tile["value"] if tile["kind"] == "text" else fmt(tile["value"], tile["kind"])
         if tile.get("of") is not None:
             value += f" of {fmt(tile['of'], tile['kind'])}"
         note = tile.get("note")
@@ -440,7 +450,7 @@ def role_dots(
             fig.add_annotation(
                 x=1.0, xref="paper", xanchor="left", xshift=10, y=item, yref="y",
                 text=text, showarrow=False, font={"color": TEXT, "size": 13},
-                bgcolor=rate_color(0.5 + (value - reference) / reach * 0.5),
+                bgcolor=spread_color(value, reference, reach),
                 width=TOTAL_BOX, align="center", borderpad=2,
             )
         fig.add_annotation(
@@ -534,7 +544,8 @@ def chance_dots(df: pd.DataFrame, label: str, rate: str, games: str, name: str) 
     _house(fig, height=max(300, 70 * len(df) + 110))
     fig.update_layout(
         showlegend=True, margin={"l": 8, "r": 60, "t": 30, "b": 0},
-        legend={"orientation": "h", "yanchor": "top", "y": -0.12, "x": 0, "title": None},
+        legend={"orientation": "h", "yanchor": "top", "y": -0.12, "x": 0, "title": None,
+                "entrywidth": 230, "entrywidthmode": "pixels"},
     )
     return fig
 
@@ -716,11 +727,56 @@ def histogram(df: pd.DataFrame, start: str, count: str, width: float, axis: str,
         fig.add_vline(x=mean, line={"color": ACCENT, "width": 2},
                       annotation_text=f"average {mean:+.1f}",
                       annotation_position="top right" if left else "top left",
-                      annotation_font={"size": 12, "color": ACCENT})
+                      annotation_font={"size": 12, "color": ACCENT},
+                      annotation_yshift=-20)  # a line below the 0 label, so they never overlap
     fig.update_xaxes(title=axis, showgrid=False, zeroline=False)
     fig.update_yaxes(title="Games", gridcolor="#ECEEF1")
     fig = _house(fig, height=300)
     fig.update_layout(margin={"l": 8, "r": 20, "t": 40, "b": 0}, bargap=0)
+    return fig
+
+
+def funnel(df: pd.DataFrame, label: str, rate: str, games: str, covers: str,
+           outside: str) -> go.Figure:
+    """A funnel plot: a dot per item at (games, cover rate) over the luck
+    range, shaded as a funnel, 50% +/- 1.96 x sqrt(0.25 / games): wide at
+    small samples, narrow at large ones. Dots beyond it get the accent color.
+    Hover gives the record and luck range; the item's name rides in
+    customdata[0] for clicks."""
+    import numpy as np
+    n = np.geomspace(max(5, df[games].min() * 0.8), df[games].max() * 1.25, 80)
+    half = 1.96 * (0.25 / n) ** 0.5
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=n, y=0.5 + half, mode="lines", line={"width": 0},
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(
+        x=n, y=0.5 - half, mode="lines", line={"width": 0}, fill="tonexty",
+        fillcolor="rgba(31, 122, 77, 0.13)", hoverinfo="skip",
+        name="Range expected from chance",
+    ))
+    misses = df[games] - df[covers]
+    low = 0.5 - 1.96 * (0.25 / df[games]) ** 0.5
+    fig.add_trace(go.Scatter(
+        x=df[games], y=df[rate], mode="markers", name="One angle",
+        marker={"size": 9, "opacity": 0.85, "line": {"width": 1, "color": "#FFFFFF"},
+                "color": [ACCENT if o else NEUTRAL for o in df[outside]]},
+        customdata=list(zip(df[label], df[covers], misses, low, 1 - low)),
+        hovertemplate=("<b>%{customdata[0]}</b><br>Covered %{customdata[1]}, missed "
+                       "%{customdata[2]} (%{y:.1%})<br>Luck range %{customdata[3]:.1%} to "
+                       "%{customdata[4]:.1%}<extra></extra>"),
+    ))
+    fig.add_hline(y=0.5, line={"color": TEXT, "width": 1.2, "dash": "dash"})
+    ticks = [t for t in (10, 25, 50, 100, 250, 500, 1000, 2500) if n[0] <= t <= n[-1]]
+    fig.update_xaxes(type="log", title="Games in the angle (log scale)", showgrid=False,
+                     tickvals=ticks, ticktext=[f"{t:,}" for t in ticks])
+    fig.update_yaxes(tickformat=".0%", title="Cover rate", gridcolor="#ECEEF1")
+    _house(fig, height=420)
+    fig.update_layout(
+        meta={"chart": "funnel"}, showlegend=True,
+        margin={"l": 8, "r": 20, "t": 20, "b": 0},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0, "title": None,
+                "entrywidth": 230, "entrywidthmode": "pixels"},
+    )
     return fig
 
 
